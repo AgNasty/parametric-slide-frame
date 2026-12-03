@@ -10,7 +10,16 @@ A free, parametric Blender Python generator for **support-free, 4-piece slide-in
 
 ---
 
-## Requirements
+## Zero-Install Web UI (GitHub Pages Ready!)
+Open **`index.html`** directly in any web browser (or enable **GitHub Pages** on your fork/repo → `Settings → Pages → Deploy from branch: main / root`):
+- **No Blender, no Python, no installs required.**
+- Enter paper dimensions, uneven margins, visible border, slide-in edge (Right/Left), and French cleat placement.
+- View a live **Front / Back preview** with automatic printer bed-fit check (`256×256`, `220×220`, or `180×180 mm`).
+- Click **Download All STLs (.zip)** to generate watertight binary STLs right in the browser.
+
+---
+
+## Requirements (Blender CLI Version)
 - **Blender 4.0+** (free, open-source — tested on Blender 5.3; no extra Python packages needed)
 - Any FDM 3D printer (default bed-fit check is `256 × 256 mm`)
 

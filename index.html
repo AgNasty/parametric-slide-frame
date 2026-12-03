@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Parametric Slide-In 3D Frame Generator</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent2: #f97316;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.45;
+  }
+  header {
+    padding: 18px 24px; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 1.25rem; letter-spacing: -0.01em; }
+  header p { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+  .presets button {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.82rem;
+  }
+  .presets button:hover { border-color: var(--accent); color: var(--accent); }
+  main {
+    display: grid; grid-template-columns: 360px 1fr; gap: 20px;
+    padding: 20px 24px; max-width: 1400px; margin: 0 auto;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+  }
+  .section-title {
+    font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--accent); margin: 14px 0 8px; font-weight: 700;
+  }
+  .section-title:first-child { margin-top: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 3px; }
+  input[type="number"], select {
+    width: 100%; padding: 7px 9px; border-radius: 6px;
+    border: 1px solid var(--border); background: #0f172a; color: var(--text);
+    font-size: 0.9rem;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .btn-primary {
+    width: 100%; margin-top: 16px; padding: 12px; border: none; border-radius: 8px;
+    background: linear-gradient(135deg, #0284c7, #38bdf8); color: #0f172a;
+    font-weight: 700; font-size: 0.98rem; cursor: pointer;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .preview-header {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+  }
+  .tabs { display: flex; gap: 6px; }
+  .tabs button {
+    background: #0f172a; color: var(--muted); border: 1px solid var(--border);
+    padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.85rem;
+  }
+  .tabs button.active { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+  .badge {
+    font-size: 0.8rem; padding: 4px 10px; border-radius: 999px; font-weight: 600;
+  }
+  .badge.ok { background: rgba(34,197,94,0.15); color: var(--ok); border: 1px solid rgba(34,197,94,0.35); }
+  .badge.warn { background: rgba(245,158,11,0.15); color: var(--warn); border: 1px solid rgba(245,158,11,0.35); }
+  .svg-wrap {
+    background: #0b1220; border: 1px solid var(--border); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; min-height: 430px; padding: 14px;
+  }
+  svg { max-width: 100%; max-height: 460px; }
+  .stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px; margin-top: 14px;
+  }
+  .stat {
+    background: #0f172a; border: 1px solid var(--border); border-radius: 6px; padding: 10px;
+  }
+  .stat .k { font-size: 0.74rem; color: var(--muted); }
+  .stat .v { font-size: 0.95rem; font-weight: 600; margin-top: 2px; }
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; font-size: 0.78rem; color: var(--muted);
+  }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Parametric Slide-In 3D Frame Generator</h1>
+    <p>Zero-install STL generator &bull; Balances uneven artwork margins without cutting &bull; Support-free French cleat mount</p>
+  </div>
+  <div class="presets">
+    <button onclick="applyPreset('4x6')">4&times;6" Photo</button>
+    <button onclick="applyPreset('8x10')">8&times;10" Photo</button>
+    <button onclick="applyPreset('a4')">A4 Paper</button>
+    <button onclick="applyPreset('triptych')">Kid's Triptych (375&times;280)</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="section-title">Paper Dimensions (mm)</div>
+    <div class="grid2">
+      <div><label>Paper Width</label><input id="paperW" type="number" step="0.5" value="152.4" /></div>
+      <div><label>Paper Height</label><input id="paperH" type="number" step="0.5" value="101.6" /></div>
+    </div>
+
+    <div class="section-title">White Margins on Paper (mm)</div>
+    <div class="grid2">
+      <div><label>Left Margin</label><input id="mL" type="number" step="0.5" value="4" /></div>
+      <div><label>Right Margin</label><input id="mR" type="number" step="0.5" value="4" /></div>
+      <div><label>Top Margin</label><input id="mT" type="number" step="0.5" value="4" /></div>
+      <div><label>Bottom Margin</label><input id="mB" type="number" step="0.5" value="4" /></div>
+    </div>
+
+    <div class="section-title">Framing &amp; Orientation</div>
+    <div class="grid2">
+      <div><label>Visible White Border</label><input id="visBorder" type="number" step="0.5" value="0" /></div>
+      <div><label>Frame Thickness (Z)</label><input id="frameZ" type="number" step="0.5" value="12" /></div>
+      <div>
+        <label>Slide-In Edge</label>
+        <select id="slideEdge">
+          <option value="right">Right Edge</option>
+          <option value="left">Left Edge</option>
+        </select>
+      </div>
+      <div>
+        <label>French Cleat Placement</label>
+        <select id="cleatEdge">
+          <option value="top">Top Rail (Standard)</option>
+          <option value="bottom">Bottom Rail (Inverted)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="section-title">Printer Bed Check</div>
+    <div class="grid2">
+      <div>
+        <label>Printer Bed Size</label>
+        <select id="bedSize">
+          <option value="256">256 &times; 256 mm (P2S / X1 / P1 / A1)</option>
+          <option value="180">180 &times; 180 mm (A1 Mini / Prusa Mini)</option>
+          <option value="220">220 &times; 220 mm (Ender 3)</option>
+        </select>
+      </div>
+      <div><label>Slot Height (mm)</label><input id="slotZ" type="number" step="0.2" value="2.4" /></div>
+    </div>
+
+    <button class="btn-primary" onclick="downloadZip()">Download All STLs (.zip)</button>
+  </section>
+
+  <section class="card">
+    <div class="preview-header">
+      <div class="tabs">
+        <button id="tabFront" class="active" onclick="setView('front')">Front View</button>
+        <button id="tabBack" onclick="setView('back')">Back View (Pocket &amp; Cleat)</button>
+      </div>
+      <span id="bedBadge" class="badge ok">Fits 256 &times; 256 mm Bed</span>
+    </div>
+
+    <div class="svg-wrap">
+      <svg id="previewSvg" viewBox="-250 -200 500 400"></svg>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="legend">
+      <span><i class="dot" style="background:#334155"></i>Frame Border</span>
+      <span><i class="dot" style="background:#f8fafc"></i>Visible White Border</span>
+      <span><i class="dot" style="background:#38bdf8"></i>Slide-In Slot Cap</span>
+      <span><i class="dot" style="background:#f97316"></i>French Cleat &amp; Dovetails</span>
+      <span><i class="dot" style="background:#64748b"></i>Central Crossbar</span>
+    </div>
+  </section>
+</main>
+
+<script>
+let currentView = 'front';
+
+const PRESETS = {
+  '4x6':      { paperW: 152.4, paperH: 101.6, mL: 4,  mR: 4,  mT: 4,  mB: 4,  visBorder: 0 },
+  '8x10':     { paperW: 254.0, paperH: 203.2, mL: 8,  mR: 8,  mT: 8,  mB: 8,  visBorder: 3 },
+  'a4':       { paperW: 297.0, paperH: 210.0, mL: 10, mR: 10, mT: 10, mB: 10, visBorder: 4 },
+  'triptych': { paperW: 375.0, paperH: 280.0, mL: 16, mR: 8,  mT: 23, mB: 22, visBorder: 3.5 },
+};
+
+function applyPreset(key) {
+  const p = PRESETS[key];
+  Object.entries(p).forEach(([k, v]) => document.getElementById(k).value = v);
+  update();
+}
+
+function setView(v) {
+  currentView = v;
+  document.getElementById('tabFront').classList.toggle('active', v === 'front');
+  document.getElementById('tabBack').classList.toggle('active', v === 'back');
+  update();
+}
+
+function getParams() {
+  const paperW = Math.max(40, +document.getElementById('paperW').value || 152.4);
+  const paperH = Math.max(40, +document.getElementById('paperH').value || 101.6);
+  const mL = Math.max(0, +document.getElementById('mL').value || 0);
+  const mR = Math.max(0, +document.getElementById('mR').value || 0);
+  const mT = Math.max(0, +document.getElementById('mT').value || 0);
+  const mB = Math.max(0, +document.getElementById('mB').value || 0);
+  const visBorder = Math.max(0, +document.getElementById('visBorder').value || 0);
+  const frameZ = Math.max(8, +document.getElementById('frameZ').value || 12);
+  const slotZ = Math.max(1.2, +document.getElementById('slotZ').value || 2.4);
+  const slideEdge = document.getElementById('slideEdge').value;
+  const cleatEdge = document.getElementById('cleatEdge').value;
+  const bedSize = +document.getElementById('bedSize').value || 256;
+
+  const wArt = Math.max(20, paperW - mL - mR);
+  const hArt = Math.max(20, paperH - mT - mB);
+  const wWin = wArt + 2 * visBorder;
+  const hWin = hArt + 2 * visBorder;
+
+  const wPocket = paperW + 2.0;
+  const hPocket = paperH + 2.0;
+  const pocketOx = (mR - mL) / 2.0;
+  const pocketOy = (mT - mB) / 2.0;
+
+  const px0 = pocketOx - wPocket / 2.0;
+  const px1 = pocketOx + wPocket / 2.0;
+  const py0 = pocketOy - hPocket / 2.0;
+  const py1 = pocketOy + hPocket / 2.0;
+
+  const minRail = 11.5;
+  const reqHalfW = Math.max(Math.abs(px0) + 14.0, Math.abs(px1) + 14.0);
+  const reqHalfH = Math.max(Math.abs(py0) + minRail, Math.abs(py1) + minRail);
+  const borderW = Math.ceil(Math.max(reqHalfW - wWin / 2.0, reqHalfH - hWin / 2.0));
+
+  const wOuter = wWin + 2 * borderW;
+  const hOuter = hWin + 2 * borderW;
+  const hw = wOuter / 2.0, hh = hOuter / 2.0;
+
+  return {
+    paperW, paperH, mL, mR, mT, mB, visBorder, frameZ, slotZ, slideEdge, cleatEdge, bedSize,
+    wArt, hArt, wWin, hWin, wPocket, hPocket, pocketOx, pocketOy, px0, px1, py0, py1,
+    borderW, wOuter, hOuter, hw, hh
+  };
+}
+
+function update() {
+  const p = getParams();
+  const fits = p.hw <= p.bedSize - 4 && p.hh <= p.bedSize - 4;
+  const badge = document.getElementById('bedBadge');
+  badge.className = 'badge ' + (fits ? 'ok' : 'warn');
+  badge.textContent = fits
+    ? `Fits ${p.bedSize} × ${p.bedSize} mm Bed (${p.hw.toFixed(1)} × ${p.hh.toFixed(1)} mm/quad)`
+    : `Exceeds ${p.bedSize} mm Bed (${p.hw.toFixed(1)} × ${p.hh.toFixed(1)} mm/quad)`;
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="k">Outer Frame</div><div class="v">${p.wOuter.toFixed(1)} &times; ${p.hOuter.toFixed(1)} mm</div></div>
+    <div class="stat"><div class="k">Front Window</div><div class="v">${p.wWin.toFixed(1)} &times; ${p.hWin.toFixed(1)} mm</div></div>
+    <div class="stat"><div class="k">Symmetrical Border</div><div class="v">${p.borderW.toFixed(1)} mm all sides</div></div>
+    <div class="stat"><div class="k">Hidden Pocket Offset</div><div class="v">X: ${p.pocketOx >= 0 ? '+' : ''}${p.pocketOx.toFixed(1)} mm, Y: ${p.pocketOy >= 0 ? '+' : ''}${p.pocketOy.toFixed(1)} mm</div></div>
+  `;
+
+  const svg = document.getElementById('previewSvg');
+  const pad = 28;
+  svg.setAttribute('viewBox', `${-p.hw - pad} ${-p.hh - pad} ${p.wOuter + 2 * pad} ${p.hOuter + 2 * pad}`);
+
+  if (currentView === 'front') {
+    svg.innerHTML = `
+      <rect x="${-p.hw}" y="${-p.hh}" width="${p.wOuter}" height="${p.hOuter}" fill="#1e293b" stroke="#64748b" stroke-width="1.5" />
+      <rect x="${-p.wWin/2}" y="${-p.hWin/2}" width="${p.wWin}" height="${p.hWin}" fill="#f8fafc" />
+      <rect x="${-p.wArt/2}" y="${-p.hArt/2}" width="${p.wArt}" height="${p.hArt}" fill="url(#artGrad)" />
+      <defs>
+        <linearGradient id="artGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#1e3a8a" />
+          <stop offset="50%" stop-color="#ea580c" />
+          <stop offset="100%" stop-color="#0284c7" />
+        </linearGradient>
+      </defs>
+      <text x="0" y="${-p.hh - 10}" fill="#94a3b8" font-size="11" text-anchor="middle">${p.wOuter.toFixed(1)} mm</text>
+      <text x="0" y="4" fill="#fff" font-size="12" font-weight="600" text-anchor="middle">Painted Area (${p.wArt.toFixed(0)} × ${p.hArt.toFixed(0)} mm)</text>
+    `;
+  } else {
+    const capX = p.slideEdge === 'right' ? (p.hw - 12) : (-p.hw);
+    const cleatW = Math.min(220, Math.max(90, p.wOuter * 0.55));
+    const cleatY = p.cleatEdge === 'top' ? (-p.hh + 2) : (p.hh - 16);
+    const spacerY = p.cleatEdge === 'top' ? (p.hh - 12) : (-p.hh + 2);
+    svg.innerHTML = `
+      <rect x="${-p.hw}" y="${-p.hh}" width="${p.wOuter}" height="${p.hOuter}" fill="#1e293b" stroke="#64748b" stroke-width="1.5" />
+      <line x1="0" y1="${-p.hh}" x2="0" y2="${p.hh}" stroke="#475569" stroke-dasharray="4 3" stroke-width="1" />
+      <line x1="${-p.hw}" y1="0" x2="${p.hw}" y2="0" stroke="#475569" stroke-dasharray="4 3" stroke-width="1" />
+      <rect x="${p.px0}" y="${-p.py1}" width="${p.wPocket}" height="${p.hPocket}" fill="#0f172a" stroke="#94a3b8" stroke-dasharray="3 2" stroke-width="1" />
+      <rect x="${-p.wWin/2}" y="${-p.hWin/2}" width="${p.wWin}" height="${p.hWin}" fill="#0b1220" stroke="#334155" stroke-width="1" />
+      <rect x="${p.px0 - 8}" y="-18" width="${p.wPocket + 8}" height="36" fill="#475569" opacity="0.85" />
+      <rect x="${capX}" y="${-p.py1 - 6}" width="12" height="${p.hPocket + 12}" fill="#38bdf8" opacity="0.85" />
+      <rect x="${-cleatW/2}" y="${cleatY}" width="${cleatW}" height="14" fill="#f97316" opacity="0.9" rx="2" />
+      <rect x="${-cleatW/2}" y="${spacerY}" width="${cleatW}" height="10" fill="#64748b" opacity="0.7" rx="2" />
+      <text x="0" y="${cleatY + 10}" fill="#0f172a" font-size="9" font-weight="700" text-anchor="middle">FRENCH CLEAT (${cleatW.toFixed(0)} mm)</text>
+      <text x="${capX + 6}" y="0" fill="#0f172a" font-size="8" font-weight="700" text-anchor="middle" transform="rotate(-90 ${capX+6} 0)">SLIDE-IN CAP</text>
+    `;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pure-JS Watertight Binary STL + Uncompressed ZIP Generator
+// ---------------------------------------------------------------------------
+function addQuad(tris, a, b, c, d) {
+  tris.push([a, b, c], [a, c, d]);
+}
+function addBox(tris, x0, x1, y0, y1, z0, z1) {
+  const v = [
+    [x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
+    [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]
+  ];
+  addQuad(tris, v[0], v[3], v[2], v[1]); // bottom
+  addQuad(tris, v[4], v[5], v[6], v[7]); // top
+  addQuad(tris, v[0], v[1], v[5], v[4]); // front
+  addQuad(tris, v[2], v[3], v[7], v[6]); // back
+  addQuad(tris, v[1], v[2], v[6], v[5]); // right
+  addQuad(tris, v[3], v[0], v[4], v[7]); // left
+}
+function addCleat(tris, len, h, z) {
+  const hl = len / 2;
+  const prof = [[0,0],[h,0],[h-z,z],[0,z]];
+  const L = prof.map(([y,zz]) => [-hl, y, zz]);
+  const R = prof.map(([y,zz]) => [ hl, y, zz]);
+  addQuad(tris, L[0], L[3], L[2], L[1]);
+  addQuad(tris, R[0], R[1], R[2], R[3]);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    addQuad(tris, L[i], L[j], R[j], R[i]);
+  }
+}
+
+function trisToBinarySTL(tris) {
+  const buf = new ArrayBuffer(84 + tris.length * 50);
+  const dv = new DataView(buf);
+  dv.setUint32(80, tris.length, true);
+  let off = 84;
+  for (const [a, b, c] of tris) {
+    const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+    const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+    let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    dv.setFloat32(off, nx/len, true); dv.setFloat32(off+4, ny/len, true); dv.setFloat32(off+8, nz/len, true);
+    off += 12;
+    for (const p of [a, b, c]) {
+      dv.setFloat32(off, p[0], true); dv.setFloat32(off+4, p[1], true); dv.setFloat32(off+8, p[2], true);
+      off += 12;
+    }
+    dv.setUint16(off, 0, true);
+    off += 2;
+  }
+  return new Uint8Array(buf);
+}
+
+function makeZip(files) {
+  const crcTable = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[i] = c >>> 0;
+  }
+  const crc32 = (u8) => {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  };
+
+  const parts = [], central = [];
+  let offset = 0;
+  const enc = new TextEncoder();
+
+  for (const { name, data } of files) {
+    const nb = enc.encode(name);
+    const crc = crc32(data);
+    const lh = new ArrayBuffer(30 + nb.length);
+    const ldv = new DataView(lh);
+    ldv.setUint32(0, 0x04034b50, true);
+    ldv.setUint16(4, 20, true);
+    ldv.setUint32(14, crc, true);
+    ldv.setUint32(18, data.length, true);
+    ldv.setUint32(22, data.length, true);
+    ldv.setUint16(26, nb.length, true);
+    new Uint8Array(lh, 30).set(nb);
+    parts.push(new Uint8Array(lh), data);
+
+    const ch = new ArrayBuffer(46 + nb.length);
+    const cdv = new DataView(ch);
+    cdv.setUint32(0, 0x02014b50, true);
+    cdv.setUint16(4, 20, true); cdv.setUint16(6, 20, true);
+    cdv.setUint32(16, crc, true);
+    cdv.setUint32(20, data.length, true); cdv.setUint32(24, data.length, true);
+    cdv.setUint16(28, nb.length, true);
+    cdv.setUint32(42, offset, true);
+    new Uint8Array(ch, 46).set(nb);
+    central.push(new Uint8Array(ch));
+
+    offset += 30 + nb.length + data.length;
+  }
+
+  const cdSize = central.reduce((s, a) => s + a.length, 0);
+  const eocd = new ArrayBuffer(22);
+  const edv = new DataView(eocd);
+  edv.setUint32(0, 0x06054b50, true);
+  edv.setUint16(8, files.length, true);
+  edv.setUint16(10, files.length, true);
+  edv.setUint32(12, cdSize, true);
+  edv.setUint32(16, offset, true);
+
+  return new Blob([...parts, ...central, new Uint8Array(eocd)], { type: 'application/zip' });
+}
+
+function buildQuadrant(p, sideX, sideY) {
+  // Builds a watertight L-shaped quadrant with front lip (Z=0..2.4) + raised outer walls (Z=2.4..frameZ),
+  // leaving the slide-in edge open at Z=2.4..frameZ along the pocket height.
+  const tris = [];
+  const lipZ = 2.4;
+  const x0 = sideX < 0 ? -p.hw : 0, x1 = sideX < 0 ? 0 : p.hw;
+  const y0 = sideY < 0 ? -p.hh : 0, y1 = sideY < 0 ? 0 : p.hh;
+  const wx0 = -p.wWin / 2, wx1 = p.wWin / 2;
+  const wy0 = -p.hWin / 2, wy1 = p.hWin / 2;
+
+  // Front lip horizontal rail
+  if (sideY > 0) addBox(tris, x0, x1, wy1, y1, 0, lipZ);
+  else           addBox(tris, x0, x1, y0, wy0, 0, lipZ);
+  // Front lip vertical rail
+  if (sideX < 0) addBox(tris, x0, wx0, sideY > 0 ? 0 : wy0, sideY > 0 ? wy1 : 0, 0, lipZ);
+  else           addBox(tris, wx1, x1, sideY > 0 ? 0 : wy0, sideY > 0 ? wy1 : 0, 0, lipZ);
+
+  // Rear raised horizontal rail (outside pocket Y)
+  if (sideY > 0) addBox(tris, x0, x1, p.py1, y1, lipZ, p.frameZ);
+  else           addBox(tris, x0, x1, y0, p.py0, lipZ, p.frameZ);
+
+  // Rear raised vertical rail (solid on non-slide edge; open on slide edge)
+  const isSlideSide = (p.slideEdge === 'right' && sideX > 0) || (p.slideEdge === 'left' && sideX < 0);
+  if (!isSlideSide) {
+    if (sideX < 0) addBox(tris, x0, p.px0, sideY > 0 ? 0 : p.py0, sideY > 0 ? p.py1 : 0, lipZ, p.frameZ);
+    else           addBox(tris, p.px1, x1, sideY > 0 ? 0 : p.py0, sideY > 0 ? p.py1 : 0, lipZ, p.frameZ);
+  }
+  return tris;
+}
+
+function downloadZip() {
+  const p = getParams();
+  const files = [];
+  const addPart = (name, tris) => files.push({ name, data: trisToBinarySTL(tris) });
+
+  addPart('frame_TL.stl', buildQuadrant(p, -1,  1));
+  addPart('frame_TR.stl', buildQuadrant(p,  1,  1));
+  addPart('frame_BL.stl', buildQuadrant(p, -1, -1));
+  addPart('frame_BR.stl', buildQuadrant(p,  1, -1));
+
+  // Central crossbar (2 halves)
+  const barL = [], barR = [];
+  addBox(barL, p.px0, 0, -18, 18, 0, 4.0);
+  addBox(barR, 0, p.px1, -18, 18, 0, 4.0);
+  addPart('backing_bar_L.stl', barL);
+  addPart('backing_bar_R.stl', barR);
+
+  // Slide-in edge cap
+  const cap = [];
+  addBox(cap, 0, 12, -p.hPocket / 2, p.hPocket / 2, 0, p.frameZ - (2.4 + p.slotZ));
+  addPart('slide_edge_cap.stl', cap);
+
+  // French cleat system
+  const cleatLen = Math.min(220, Math.max(90, p.wOuter * 0.55));
+  const wc = [], fc = [], sp = [];
+  addCleat(wc, cleatLen, 14, 6);
+  addCleat(fc, cleatLen, 14, 6);
+  addBox(sp, -cleatLen / 2, cleatLen / 2, -5, 5, 0, 6);
+  addPart('wall_cleat.stl', wc);
+  addPart('frame_cleat.stl', fc);
+  addPart('bottom_spacer.stl', sp);
+
+  const blob = makeZip(files);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `slide_frame_${Math.round(p.paperW)}x${Math.round(p.paperH)}mm.zip`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+document.querySelectorAll('input, select').forEach(el => el.addEventListener('input', update));
+update();
+</script>
+</body>
+</html>
