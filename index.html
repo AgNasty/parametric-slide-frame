@@ -459,12 +459,19 @@ function downloadZip() {
   addPart('frame_BL.stl', buildQuadrant(p, -1, -1));
   addPart('frame_BR.stl', buildQuadrant(p,  1, -1));
 
-  // Central crossbar (2 halves)
-  const barL = [], barR = [];
-  addBox(barL, p.px0, 0, -18, 18, 0, 4.0);
-  addBox(barR, 0, p.px1, -18, 18, 0, 4.0);
-  addPart('backing_bar_L.stl', barL);
-  addPart('backing_bar_R.stl', barR);
+  // Flush-back central crossbar (auto 1-piece when it fits on bed, else 2-piece!)
+  const barZ = p.frameZ - (2.4 + p.slotZ);
+  if (p.wPocket <= p.bedSize - 10) {
+    const barOne = [];
+    addBox(barOne, p.px0, p.px1, -18, 18, 0, barZ);
+    addPart('backing_bar.stl', barOne);
+  } else {
+    const barL = [], barR = [];
+    addBox(barL, p.px0, 0, -18, 18, 0, barZ);
+    addBox(barR, 0, p.px1, -18, 18, 0, barZ);
+    addPart('backing_bar_L.stl', barL);
+    addPart('backing_bar_R.stl', barR);
+  }
 
   // Slide-in edge cap
   const cap = [];

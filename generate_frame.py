@@ -237,8 +237,8 @@ def generate(args):
     bool_op(frame, make_box("Cut_Win", -w_win / 2.0, w_win / 2.0, -h_win / 2.0, h_win / 2.0, -1.0, frame_z + 1.0))
     bool_op(frame, make_box("Cut_Pocket", px0, hw + 1.0, py0, py1, lip_z, frame_z + 1.0))
 
-    # 3. Top & Bottom seam dovetail pockets
-    k_len, k_neck, k_head, k_clr = 28.0, 5.0, 7.6, 0.15
+    # 3. Top & Bottom seam dovetail pockets (snug 0.08 mm/side P2S press-fit)
+    k_len, k_neck, k_head, k_clr = 28.0, 5.0, 7.6, 0.08
     for idx, ky in enumerate((top_rail_y, bot_rail_y)):
         bool_op(frame, make_bowtie_prism(f"Cut_Key_{idx}", 0.0, ky, 4.0, frame_z + 1.0, k_len, k_neck, k_head))
 
@@ -253,16 +253,18 @@ def generate(args):
         bool_op(frame, make_cylinder(f"KHT_{idx}", kx, ky_t, 8.0, frame_z + 1.0, 2.2, segs=24))
 
     # 5. Integrated crossbar left dovetail seat + right-edge cap corner dovetail sockets
+    #    All floors aligned at exact slot_top_z (4.8 mm) so crossbar & cap sit 100% level & flush with back!
+    #    Snug 0.10 mm/side (+0.20 mm total) press-fit tolerance for calibrated FDM printers.
     bar_h = 36.0
     bar_seat_d = min(12.0, (hw + px0) - 4.0)
     dt_neck, dt_head = 22.0, 32.0
-    bool_op(frame, make_x_trapezoid("Seat_L", px0 + 0.5, px0 - bar_seat_d, dt_neck + 0.4, dt_head + 0.4, slot_top_z - 0.2, frame_z + 1.0))
+    bool_op(frame, make_x_trapezoid("Seat_L", px0 + 0.5, px0 - bar_seat_d, dt_neck + 0.2, dt_head + 0.2, slot_top_z, frame_z + 1.0))
 
     cap_w = 12.0
     cap_cx = hw - cap_w / 2.0
     cap_tab_len = min(8.0, top_rail_w - 2.5)
-    bool_op(frame, make_y_trapezoid("Cap_Sock_T", cap_cx, py1 - 0.5, py1 + cap_tab_len, 6.4, 9.4, slot_top_z, frame_z + 1.0))
-    bool_op(frame, make_y_trapezoid("Cap_Sock_B", cap_cx, py0 + 0.5, py0 - cap_tab_len, 6.4, 9.4, slot_top_z, frame_z + 1.0))
+    bool_op(frame, make_y_trapezoid("Cap_Sock_T", cap_cx, py1 - 0.5, py1 + cap_tab_len, 6.2, 9.2, slot_top_z, frame_z + 1.0))
+    bool_op(frame, make_y_trapezoid("Cap_Sock_B", cap_cx, py0 + 0.5, py0 - cap_tab_len, 6.2, 9.2, slot_top_z, frame_z + 1.0))
 
     # 5b. Cut self-aligning recessed pocket on the back of the top rail for the FLUSH French cleat
     #     Depth: Z = frame_z - cleat_z - 0.5 .. frame_z (6.5 mm deep for a 6.0 mm cleat -> 0.5 mm wall clearance).
@@ -339,26 +341,38 @@ def generate(args):
     export_stl(frame_cleat, os.path.join(stl_dir, "frame_cleat.stl"))
     bpy.data.objects.remove(frame_cleat, do_unlink=True)
 
-    # 9. Export 2-piece interlocking central crossbar
+    # 9. Export Flush-Back Central Crossbar (7.2 mm thick, Z = slot_top_z .. frame_z)
+    #    Auto 1-piece whenever total length <= 245 mm (zero sag on 4x6, 5x7, 8x10!);
+    #    auto 2-piece interlocking with snug 0.10 mm/side dovetail when > 245 mm.
     bx1 = hw - cap_w
-    bar_L = make_box("backing_bar_L", px0, 0.0, -bar_h / 2.0, bar_h / 2.0, 0.0, 4.0)
-    bool_op(bar_L, make_x_trapezoid("BL_DT", px0 + 0.5, px0 - bar_seat_d + 0.3, dt_neck, dt_head, 0.0, 4.0), "UNION")
-    bool_op(bar_L, make_x_trapezoid("BC_DT", -0.5, 14.0, 12.0, 20.0, 0.0, 4.0), "UNION")
-    export_stl(bar_L, os.path.join(stl_dir, "backing_bar_L.stl"))
-    bpy.data.objects.remove(bar_L, do_unlink=True)
+    bar_z = frame_z - slot_top_z  # 7.2 mm (100% flush with back of frame!)
+    total_bar_len = (bx1 + 6.5) - (px0 - bar_seat_d)
 
-    bar_R = make_box("backing_bar_R", 0.0, bx1, -bar_h / 2.0, bar_h / 2.0, 0.0, 4.0)
-    bool_op(bar_R, make_x_trapezoid("BC_Cut", -0.5, 14.2, 12.4, 20.4, -1.0, 5.0), "DIFFERENCE")
-    bool_op(bar_R, make_x_trapezoid("BR_DT", bx1 - 0.5, bx1 + 6.5, 10.0, 16.0, 0.0, 4.0), "UNION")
-    export_stl(bar_R, os.path.join(stl_dir, "backing_bar_R.stl"))
-    bpy.data.objects.remove(bar_R, do_unlink=True)
+    if total_bar_len <= 245.0:
+        bar_one = make_box("backing_bar", px0, bx1, -bar_h / 2.0, bar_h / 2.0, 0.0, bar_z)
+        bool_op(bar_one, make_x_trapezoid("BL_DT", px0 + 0.5, px0 - bar_seat_d + 0.15, dt_neck, dt_head, 0.0, bar_z), "UNION")
+        bool_op(bar_one, make_x_trapezoid("BR_DT", bx1 - 0.5, bx1 + 6.5, 10.0, 16.0, 2.0, bar_z), "UNION")
+        export_stl(bar_one, os.path.join(stl_dir, "backing_bar.stl"))
+        bpy.data.objects.remove(bar_one, do_unlink=True)
+    else:
+        bar_L = make_box("backing_bar_L", px0, 0.0, -bar_h / 2.0, bar_h / 2.0, 0.0, bar_z)
+        bool_op(bar_L, make_x_trapezoid("BL_DT", px0 + 0.5, px0 - bar_seat_d + 0.15, dt_neck, dt_head, 0.0, bar_z), "UNION")
+        bool_op(bar_L, make_x_trapezoid("BC_DT", -0.5, 14.0, 12.0, 20.0, 0.0, bar_z), "UNION")
+        export_stl(bar_L, os.path.join(stl_dir, "backing_bar_L.stl"))
+        bpy.data.objects.remove(bar_L, do_unlink=True)
 
-    # 10. Export 3-point locked right-edge slot cap
+        bar_R = make_box("backing_bar_R", 0.0, bx1, -bar_h / 2.0, bar_h / 2.0, 0.0, bar_z)
+        bool_op(bar_R, make_x_trapezoid("BC_Cut", -0.5, 14.15, 12.2, 20.2, -1.0, bar_z + 1.0), "DIFFERENCE")
+        bool_op(bar_R, make_x_trapezoid("BR_DT", bx1 - 0.5, bx1 + 6.5, 10.0, 16.0, 2.0, bar_z), "UNION")
+        export_stl(bar_R, os.path.join(stl_dir, "backing_bar_R.stl"))
+        bpy.data.objects.remove(bar_R, do_unlink=True)
+
+    # 10. Export 3-point locked right-edge slot cap (with solid 2.0 mm floor under center socket!)
     cap_z = frame_z - slot_top_z
     cap = make_box("right_edge_cap", hw - cap_w, hw, py0, py1, 0.0, cap_z)
-    bool_op(cap, make_y_trapezoid("CT_T", cap_cx, py1 - 0.5, py1 + cap_tab_len - 0.2, 6.0, 9.0, 0.0, cap_z), "UNION")
-    bool_op(cap, make_y_trapezoid("CT_B", cap_cx, py0 + 0.5, py0 - cap_tab_len + 0.2, 6.0, 9.0, 0.0, cap_z), "UNION")
-    bool_op(cap, make_x_trapezoid("CM_S", bx1 - 0.5, bx1 + 6.8, 10.4, 16.4, -1.0, 4.2), "DIFFERENCE")
+    bool_op(cap, make_y_trapezoid("CT_T", cap_cx, py1 - 0.5, py1 + cap_tab_len - 0.1, 6.0, 9.0, 0.0, cap_z), "UNION")
+    bool_op(cap, make_y_trapezoid("CT_B", cap_cx, py0 + 0.5, py0 - cap_tab_len + 0.1, 6.0, 9.0, 0.0, cap_z), "UNION")
+    bool_op(cap, make_x_trapezoid("CM_S", bx1 - 0.5, bx1 + 6.65, 10.2, 16.2, 2.0, cap_z + 1.0), "DIFFERENCE")
     export_stl(cap, os.path.join(stl_dir, "right_edge_cap.stl"))
     bpy.data.objects.remove(cap, do_unlink=True)
 
