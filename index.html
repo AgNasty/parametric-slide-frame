@@ -156,7 +156,7 @@
           <option value="220">220 &times; 220 mm (Ender 3)</option>
         </select>
       </div>
-      <div><label>Slot Height (mm)</label><input id="slotZ" type="number" step="0.2" value="2.4" /></div>
+      <div><label>Slot Height (mm)</label><input id="slotZ" type="number" step="0.2" value="1.0" /></div>
     </div>
 
     <button class="btn-primary" onclick="downloadZip()">Download All STLs (.zip)</button>
@@ -278,6 +278,10 @@ function update() {
   if (currentView === 'front') {
     svg.innerHTML = `
       <rect x="${-p.hw}" y="${-p.hh}" width="${p.wOuter}" height="${p.hOuter}" fill="#1e293b" stroke="#64748b" stroke-width="1.5" />
+      <line x1="${-p.hw}" y1="${-p.hh}" x2="${-p.wWin/2}" y2="${-p.hWin/2}" stroke="#475569" stroke-width="1" />
+      <line x1="${p.hw}" y1="${-p.hh}" x2="${p.wWin/2}" y2="${-p.hWin/2}" stroke="#475569" stroke-width="1" />
+      <line x1="${-p.hw}" y1="${p.hh}" x2="${-p.wWin/2}" y2="${p.hWin/2}" stroke="#475569" stroke-width="1" />
+      <line x1="${p.hw}" y1="${p.hh}" x2="${p.wWin/2}" y2="${p.hWin/2}" stroke="#475569" stroke-width="1" />
       <rect x="${-p.wWin/2}" y="${-p.hWin/2}" width="${p.wWin}" height="${p.hWin}" fill="#f8fafc" />
       <rect x="${-p.wArt/2}" y="${-p.hArt/2}" width="${p.wArt}" height="${p.hArt}" fill="url(#artGrad)" />
       <defs>
@@ -419,32 +423,38 @@ function makeZip(files) {
   return new Blob([...parts, ...central, new Uint8Array(eocd)], { type: 'application/zip' });
 }
 
-function buildQuadrant(p, sideX, sideY) {
-  // Builds a watertight L-shaped quadrant with front lip (Z=0..2.4) + raised outer walls (Z=2.4..frameZ),
-  // leaving the slide-in edge open at Z=2.4..frameZ along the pocket height.
+function addPolyPrism(tris, pts, z0, z1) {
+  const n = pts.length;
+  const bot = pts.map(([x,y]) => [x,y,z0]);
+  const top = pts.map(([x,y]) => [x,y,z1]);
+  for (let i = 1; i < n - 1; i++) {
+    tris.push([bot[0], bot[i+1], bot[i]]);
+    tris.push([top[0], top[i], top[i+1]]);
+  }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    addQuad(tris, bot[i], bot[j], top[j], top[i]);
+  }
+}
+
+function buildMiterRail(p, which) {
   const tris = [];
   const lipZ = 2.4;
-  const x0 = sideX < 0 ? -p.hw : 0, x1 = sideX < 0 ? 0 : p.hw;
-  const y0 = sideY < 0 ? -p.hh : 0, y1 = sideY < 0 ? 0 : p.hh;
-  const wx0 = -p.wWin / 2, wx1 = p.wWin / 2;
-  const wy0 = -p.hWin / 2, wy1 = p.hWin / 2;
+  const whw = p.wWin / 2, whh = p.hWin / 2;
+  const isSlideRight = p.slideEdge === 'right';
 
-  // Front lip horizontal rail
-  if (sideY > 0) addBox(tris, x0, x1, wy1, y1, 0, lipZ);
-  else           addBox(tris, x0, x1, y0, wy0, 0, lipZ);
-  // Front lip vertical rail
-  if (sideX < 0) addBox(tris, x0, wx0, sideY > 0 ? 0 : wy0, sideY > 0 ? wy1 : 0, 0, lipZ);
-  else           addBox(tris, wx1, x1, sideY > 0 ? 0 : wy0, sideY > 0 ? wy1 : 0, 0, lipZ);
-
-  // Rear raised horizontal rail (outside pocket Y)
-  if (sideY > 0) addBox(tris, x0, x1, p.py1, y1, lipZ, p.frameZ);
-  else           addBox(tris, x0, x1, y0, p.py0, lipZ, p.frameZ);
-
-  // Rear raised vertical rail (solid on non-slide edge; open on slide edge)
-  const isSlideSide = (p.slideEdge === 'right' && sideX > 0) || (p.slideEdge === 'left' && sideX < 0);
-  if (!isSlideSide) {
-    if (sideX < 0) addBox(tris, x0, p.px0, sideY > 0 ? 0 : p.py0, sideY > 0 ? p.py1 : 0, lipZ, p.frameZ);
-    else           addBox(tris, p.px1, x1, sideY > 0 ? 0 : p.py0, sideY > 0 ? p.py1 : 0, lipZ, p.frameZ);
+  if (which === 'top') {
+    addPolyPrism(tris, [[-p.hw, p.hh], [p.hw, p.hh], [whw, whh], [-whw, whh]], 0, lipZ);
+    addPolyPrism(tris, [[-p.hw, p.hh], [p.hw, p.hh], [p.px1, p.py1], [p.px0, p.py1]], lipZ, p.frameZ);
+  } else if (which === 'bottom') {
+    addPolyPrism(tris, [[-whw, -whh], [whw, -whh], [p.hw, -p.hh], [-p.hw, -p.hh]], 0, lipZ);
+    addPolyPrism(tris, [[p.px0, p.py0], [p.px1, p.py0], [p.hw, -p.hh], [-p.hw, -p.hh]], lipZ, p.frameZ);
+  } else if (which === 'left') {
+    addPolyPrism(tris, [[-p.hw, -p.hh], [-whw, -whh], [-whw, whh], [-p.hw, p.hh]], 0, lipZ);
+    if (isSlideRight) addPolyPrism(tris, [[-p.hw, -p.hh], [p.px0, p.py0], [p.px0, p.py1], [-p.hw, p.hh]], lipZ, p.frameZ);
+  } else if (which === 'right') {
+    addPolyPrism(tris, [[whw, -whh], [p.hw, -p.hh], [p.hw, p.hh], [whw, whh]], 0, lipZ);
+    if (!isSlideRight) addPolyPrism(tris, [[p.px1, p.py0], [p.hw, -p.hh], [p.hw, p.hh], [p.px1, p.py1]], lipZ, p.frameZ);
   }
   return tris;
 }
@@ -454,10 +464,10 @@ function downloadZip() {
   const files = [];
   const addPart = (name, tris) => files.push({ name, data: trisToBinarySTL(tris) });
 
-  addPart('frame_TL.stl', buildQuadrant(p, -1,  1));
-  addPart('frame_TR.stl', buildQuadrant(p,  1,  1));
-  addPart('frame_BL.stl', buildQuadrant(p, -1, -1));
-  addPart('frame_BR.stl', buildQuadrant(p,  1, -1));
+  addPart('rail_top.stl', buildMiterRail(p, 'top'));
+  addPart('rail_bottom.stl', buildMiterRail(p, 'bottom'));
+  addPart('rail_left.stl', buildMiterRail(p, 'left'));
+  addPart('rail_right.stl', buildMiterRail(p, 'right'));
 
   // Flush-back central crossbar (auto 1-piece when it fits on bed, else 2-piece!)
   const barZ = p.frameZ - (2.4 + p.slotZ);
