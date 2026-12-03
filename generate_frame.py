@@ -5,7 +5,7 @@ Generates a symmetrical front-view 4-quadrant slide-in frame with:
   - Hidden offset rear paper pocket to balance uneven artwork margins (no cutting!)
   - Support-free 2.4 mm right-edge slide-in slot + 3-point locked right-edge cap
   - Interlocking 2-piece central backing crossbar with integrated dovetails
-  - Hidden 45-deg French cleat wall mount (wall cleat + frame cleat + bottom plumb spacer)
+  - Flush recessed 45-deg French cleat wall mount (wall cleat + self-aligning frame cleat, 0 mm wall gap)
   - 2x backup support-free keyhole hanging slots on the top rail
 
 Usage (via Blender 5.3 headless):
@@ -264,6 +264,24 @@ def generate(args):
     bool_op(frame, make_y_trapezoid("Cap_Sock_T", cap_cx, py1 - 0.5, py1 + cap_tab_len, 6.4, 9.4, slot_top_z, frame_z + 1.0))
     bool_op(frame, make_y_trapezoid("Cap_Sock_B", cap_cx, py0 + 0.5, py0 - cap_tab_len, 6.4, 9.4, slot_top_z, frame_z + 1.0))
 
+    # 5b. Cut self-aligning recessed pocket on the back of the top rail for the FLUSH French cleat
+    #     Depth: Z = frame_z - cleat_z - 0.5 .. frame_z (6.5 mm deep for a 6.0 mm cleat -> 0.5 mm wall clearance).
+    #     wall_cleat nests inside the open back of the frame right below the top rail (Z = 5.5..12.0),
+    #     leaving the entire frame 100% FLUSH against the wall with no bottom spacer needed!
+    cleat_len = min(220.0, max(90.0, w_outer * 0.55))
+    cleat_z = args.cleat_z  # 6.0 mm default
+    cleat_pocket_z0 = frame_z - cleat_z - 0.5
+    cleat_h = min(9.0, top_rail_w - 2.0)
+    bool_op(
+        frame,
+        make_box(
+            "Cleat_Recess",
+            -cleat_len / 2.0 - 0.3, cleat_len / 2.0 + 0.3,
+            py1 - 0.5, py1 + cleat_h + 0.3,
+            cleat_pocket_z0, frame_z + 1.0,
+        ),
+    )
+
     # 6. Split & export 4 quadrants
     for qname, (x0, x1, y0, y1) in {
         "frame_TL": (-hw - 1.0, 0.0, 0.0, hh + 1.0),
@@ -285,17 +303,11 @@ def generate(args):
     export_stl(key_obj, os.path.join(stl_dir, "dovetail_key.stl"))
     bpy.data.objects.remove(key_obj, do_unlink=True)
 
-    # 8. Export Hidden 45-deg French Cleat System (wall_cleat + frame_cleat + bottom_spacer)
+    # 8. Export Flush Recessed 45-deg French Cleat System (wall_cleat + self-aligning frame_cleat)
     #    Printed flat with the 45-deg bevel sloping UPWARD (100% support-free!).
-    cleat_len = min(220.0, max(90.0, w_outer * 0.55))
-    cleat_h = 14.0
-    cleat_z = args.cleat_z  # 6.0 mm default
     screw_x = cleat_len * 0.35
 
     def make_cleat_prism(name, length, height, thickness):
-        # Cross-section in (Y, Z) extruded along X in [-length/2, +length/2]:
-        # Flat base on Z=0 (width = height), vertical back at Y=0 (height = thickness),
-        # 45-deg bevel from (Y = height - thickness, Z = thickness) down to (Y = height, Z = 0).
         hl = length / 2.0
         prof = [(0.0, 0.0), (height, 0.0), (height - thickness, thickness), (0.0, thickness)]
         m = bpy.data.meshes.new(name)
@@ -314,23 +326,18 @@ def generate(args):
         bm.free()
         return o
 
-    # Wall cleat (with 2x countersunk screw holes; also flat on back for Command strips)
-    wall_cleat = make_cleat_prism("wall_cleat", cleat_len, cleat_h, cleat_z)
+    # Wall cleat (12 mm tall, 6 mm thick; nests inside the open back of the frame for 0 mm wall gap!)
+    wall_cleat = make_cleat_prism("wall_cleat", cleat_len, 12.0, cleat_z)
     for hx in (-screw_x, screw_x):
-        bool_op(wall_cleat, make_cylinder("WCS", hx, 4.0, -1.0, cleat_z + 1.0, 2.1))
-        bool_op(wall_cleat, make_cone("WCC", hx, 4.0, cleat_z - 2.2, cleat_z + 0.1, 2.1, 4.1))
+        bool_op(wall_cleat, make_cylinder("WCS", hx, 3.5, -1.0, cleat_z + 1.0, 2.1))
+        bool_op(wall_cleat, make_cone("WCC", hx, 3.5, cleat_z - 2.2, cleat_z + 0.1, 2.1, 4.1))
     export_stl(wall_cleat, os.path.join(stl_dir, "wall_cleat.stl"))
     bpy.data.objects.remove(wall_cleat, do_unlink=True)
 
-    # Frame cleat (identical 45-deg bevel, glues inverted onto back of top rail bridging TL & TR)
+    # Self-aligning frame cleat (drops straight into the recessed top-rail pocket!)
     frame_cleat = make_cleat_prism("frame_cleat", cleat_len, cleat_h, cleat_z)
     export_stl(frame_cleat, os.path.join(stl_dir, "frame_cleat.stl"))
     bpy.data.objects.remove(frame_cleat, do_unlink=True)
-
-    # Bottom plumb spacer (glues onto back of bottom rail so frame hangs 100% vertical)
-    spacer = make_box("bottom_spacer", -cleat_len / 2.0, cleat_len / 2.0, -5.0, 5.0, 0.0, cleat_z)
-    export_stl(spacer, os.path.join(stl_dir, "bottom_spacer.stl"))
-    bpy.data.objects.remove(spacer, do_unlink=True)
 
     # 9. Export 2-piece interlocking central crossbar
     bx1 = hw - cap_w

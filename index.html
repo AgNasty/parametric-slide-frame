@@ -293,8 +293,7 @@ function update() {
   } else {
     const capX = p.slideEdge === 'right' ? (p.hw - 12) : (-p.hw);
     const cleatW = Math.min(220, Math.max(90, p.wOuter * 0.55));
-    const cleatY = p.cleatEdge === 'top' ? (-p.hh + 2) : (p.hh - 16);
-    const spacerY = p.cleatEdge === 'top' ? (p.hh - 12) : (-p.hh + 2);
+    const cleatY = p.cleatEdge === 'top' ? (-p.py1 - 9) : (p.py0);
     svg.innerHTML = `
       <rect x="${-p.hw}" y="${-p.hh}" width="${p.wOuter}" height="${p.hOuter}" fill="#1e293b" stroke="#64748b" stroke-width="1.5" />
       <line x1="0" y1="${-p.hh}" x2="0" y2="${p.hh}" stroke="#475569" stroke-dasharray="4 3" stroke-width="1" />
@@ -303,9 +302,8 @@ function update() {
       <rect x="${-p.wWin/2}" y="${-p.hWin/2}" width="${p.wWin}" height="${p.hWin}" fill="#0b1220" stroke="#334155" stroke-width="1" />
       <rect x="${p.px0 - 8}" y="-18" width="${p.wPocket + 8}" height="36" fill="#475569" opacity="0.85" />
       <rect x="${capX}" y="${-p.py1 - 6}" width="12" height="${p.hPocket + 12}" fill="#38bdf8" opacity="0.85" />
-      <rect x="${-cleatW/2}" y="${cleatY}" width="${cleatW}" height="14" fill="#f97316" opacity="0.9" rx="2" />
-      <rect x="${-cleatW/2}" y="${spacerY}" width="${cleatW}" height="10" fill="#64748b" opacity="0.7" rx="2" />
-      <text x="0" y="${cleatY + 10}" fill="#0f172a" font-size="9" font-weight="700" text-anchor="middle">FRENCH CLEAT (${cleatW.toFixed(0)} mm)</text>
+      <rect x="${-cleatW/2}" y="${cleatY}" width="${cleatW}" height="9" fill="#f97316" opacity="0.92" rx="1.5" />
+      <text x="0" y="${cleatY + 7}" fill="#0f172a" font-size="7.5" font-weight="700" text-anchor="middle">FLUSH RECESSED CLEAT (${cleatW.toFixed(0)} mm)</text>
       <text x="${capX + 6}" y="0" fill="#0f172a" font-size="8" font-weight="700" text-anchor="middle" transform="rotate(-90 ${capX+6} 0)">SLIDE-IN CAP</text>
     `;
   }
@@ -473,15 +471,13 @@ function downloadZip() {
   addBox(cap, 0, 12, -p.hPocket / 2, p.hPocket / 2, 0, p.frameZ - (2.4 + p.slotZ));
   addPart('slide_edge_cap.stl', cap);
 
-  // French cleat system
+  // Flush recessed French cleat system (no bottom spacer needed!)
   const cleatLen = Math.min(220, Math.max(90, p.wOuter * 0.55));
-  const wc = [], fc = [], sp = [];
-  addCleat(wc, cleatLen, 14, 6);
-  addCleat(fc, cleatLen, 14, 6);
-  addBox(sp, -cleatLen / 2, cleatLen / 2, -5, 5, 0, 6);
+  const wc = [], fc = [];
+  addCleat(wc, cleatLen, 12, 6);
+  addCleat(fc, cleatLen, 9, 6);
   addPart('wall_cleat.stl', wc);
   addPart('frame_cleat.stl', fc);
-  addPart('bottom_spacer.stl', sp);
 
   const blob = makeZip(files);
   const a = document.createElement('a');
