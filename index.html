@@ -449,9 +449,16 @@ function makeZip(files) {
 }
 
 function addPolyPrism(tris, pts, z0, z1) {
-  const n = pts.length;
-  const bot = pts.map(([x,y]) => [x,y,z0]);
-  const top = pts.map(([x,y]) => [x,y,z1]);
+  // Ensure counter-clockwise 2D winding so all STL & Three.js normals point strictly outward!
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+    area += (x1 * y2 - x2 * y1);
+  }
+  const ccw = area < 0 ? [...pts].reverse() : pts;
+  const n = ccw.length;
+  const bot = ccw.map(([x,y]) => [x,y,z0]);
+  const top = ccw.map(([x,y]) => [x,y,z1]);
   for (let i = 1; i < n - 1; i++) {
     tris.push([bot[0], bot[i+1], bot[i]]);
     tris.push([top[0], top[i], top[i+1]]);
