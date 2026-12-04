@@ -135,7 +135,7 @@ def make_y_trapezoid(name, cx, y_in, y_out, w_in, w_out, z0, z1):
 def bool_op(target, tool, op="DIFFERENCE", remove_tool=True):
     mod = target.modifiers.new(name="Bool", type="BOOLEAN")
     mod.operation = op
-    mod.solver = "EXACT"
+    mod.solver = "MANIFOLD"
     mod.object = tool
     bpy.context.view_layer.objects.active = target
     bpy.ops.object.modifier_apply(modifier=mod.name)
@@ -236,12 +236,14 @@ def generate(args):
     bool_op(frame, make_box("Cleat_Recess", -cleat_len / 2.0 - 0.3, cleat_len / 2.0 + 0.3, py1 - 0.5, py1 + cleat_h + 0.3, frame_z - cleat_z - 0.5, frame_z + 1.0))
 
     # 6. Split into 4x 45-deg MITERED RAILS (Top, Bottom, Left, Right)!
-    #    If any rail > bed_max, automatically split that rail at its midpoint.
+    #    Oversize outer/inner edges by pad=10mm along the 45-deg diagonals so the cutter
+    #    is NEVER coplanar with the frame walls (clean, manifold EXACT booleans every time!).
+    pad = 10.0
     miter_polys = {
-        "rail_top":    [(-hw, hh), (hw, hh), (w_hw, w_hh), (-w_hw, w_hh)],
-        "rail_bottom": [(-w_hw, -w_hh), (w_hw, -w_hh), (hw, -hh), (-hw, -hh)],
-        "rail_left":   [(-hw, -hh), (-w_hw, -w_hh), (-w_hw, w_hh), (-hw, hh)],
-        "rail_right":  [(w_hw, -w_hh), (hw, -hh), (hw, hh), (w_hw, w_hh)],
+        "rail_top":    [(-hw - pad, hh + pad), (hw + pad, hh + pad), (w_hw - pad, w_hh - pad), (-w_hw + pad, w_hh - pad)],
+        "rail_bottom": [(-w_hw + pad, -w_hh + pad), (w_hw - pad, -w_hh + pad), (hw + pad, -hh - pad), (-hw - pad, -hh - pad)],
+        "rail_left":   [(-hw - pad, -hh - pad), (-w_hw + pad, -w_hh + pad), (-w_hw + pad, w_hh - pad), (-hw - pad, hh + pad)],
+        "rail_right":  [(w_hw - pad, -w_hh + pad), (hw + pad, -hh - pad), (hw + pad, hh + pad), (w_hw - pad, w_hh - pad)],
     }
 
     for rname, pts in miter_polys.items():
