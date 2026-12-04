@@ -40,6 +40,7 @@ def parse_args():
     p.add_argument("--slot-z", type=float, default=1.0, help="Slide-in paper channel height in mm (1.0=photo/paper, 2.4=with backer)")
     p.add_argument("--cleat-z", type=float, default=6.0, help="French cleat thickness in mm")
     p.add_argument("--bed-max", type=float, default=250.0, help="Max single-rail length before auto-splitting (mm)")
+    p.add_argument("--save-blend", action="store_true", help="Also save an assembled frame_assembly.blend for visual inspection")
     p.add_argument("--out-dir", type=str, default=os.path.dirname(os.path.abspath(__file__)), help="Output directory")
     return p.parse_args(argv)
 
@@ -345,6 +346,32 @@ def generate(args):
     bool_op(cap, make_x_trapezoid("CM_S", bx1 - 0.5, bx1 + 6.65, 10.2, 16.2, 2.0, cap_z + 1.0), "DIFFERENCE")
     export_stl(cap, os.path.join(stl_dir, "right_edge_cap.stl"))
     bpy.data.objects.remove(cap, do_unlink=True)
+
+    if args.save_blend:
+        clear_scene()
+        scene = bpy.context.scene
+        scene.unit_settings.system, scene.unit_settings.scale_length, scene.unit_settings.length_unit = "METRIC", 0.001, "MILLIMETERS"
+        def mk_mat(n, c):
+            m = bpy.data.materials.new(n); m.use_nodes = True; m.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = c; return m
+        mf, mk, mb, mc, mcl = mk_mat("Frame", (0.9,0.9,0.91,1)), mk_mat("Key", (0.88,0.35,0.1,1)), mk_mat("Bar", (0.22,0.3,0.38,1)), mk_mat("Cap", (0.15,0.5,0.78,1)), mk_mat("Cleat", (0.18,0.62,0.36,1))
+        def imp(fn, n, m, loc=(0,0,0), rot=(0,0,0)):
+            fp = os.path.join(stl_dir, fn)
+            if not os.path.exists(fp): return
+            bpy.ops.wm.stl_import(filepath=fp); o = bpy.context.active_object; o.name, o.location, o.rotation_euler = n, loc, rot; o.data.materials.clear(); o.data.materials.append(m)
+        for fn in sorted(os.listdir(stl_dir)):
+            if fn.startswith("rail_") and fn.endswith(".stl"): imp(fn, fn[:-4], mf)
+        for idx, (cx, cy, ang) in enumerate(corners):
+            imp("corner_key.stl", f"Corner_Key_{idx+1}", mk, loc=(cx, cy, 4.0), rot=(0, 0, math.radians(ang)))
+        imp("backing_bar.stl", "Backing_Bar", mb, loc=(0, 0, slot_top_z))
+        imp("backing_bar_L.stl", "Backing_Bar_L", mb, loc=(0, 0, slot_top_z))
+        imp("backing_bar_R.stl", "Backing_Bar_R", mb, loc=(0, 0, slot_top_z))
+        imp("right_edge_cap.stl", "Right_Edge_Cap", mc, loc=(0, 0, slot_top_z))
+        imp("frame_cleat.stl", "Frame_Cleat", mcl, loc=(0, py1 + cleat_h, frame_z - 0.5), rot=(math.radians(180), 0, 0))
+        imp("wall_cleat.stl", "Wall_Cleat", mk, loc=(0, py1 - 6.0, frame_z - cleat_z - 0.5))
+        ld = bpy.data.lights.new("Sun", type="SUN"); ld.energy = 2.5; lo = bpy.data.objects.new("Sun", ld); bpy.context.collection.objects.link(lo); lo.rotation_euler = (math.radians(35), math.radians(15), math.radians(25))
+        blend_path = os.path.join(args.out_dir, "frame_assembly.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+        print("Saved Blender assembly:", blend_path)
 
     print("Done! All 45-deg mitered STLs written to:", stl_dir)
 
