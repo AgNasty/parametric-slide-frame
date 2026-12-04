@@ -208,6 +208,11 @@ def generate(args):
     for idx, (cx, cy, ang) in enumerate(corners):
         bool_op(frame, make_bowtie_prism(f"Cut_CK_{idx}", cx, cy, 4.0, frame_z + 1.0, k_len, k_neck, k_head, angle_deg=ang))
 
+    # 2b. If top/bottom rails will auto-split (> bed_max), add a snug 0.08mm rear dovetail key
+    #     across the bottom seam (X=0) so it locks dead-tight! (Top seam is bridged by frame_cleat.)
+    if w_outer > args.bed_max:
+        bool_op(frame, make_bowtie_prism("Cut_Mid_Bot", 0.0, bot_rail_y, 4.0, frame_z + 1.0, k_len, k_neck, k_head, angle_deg=0.0))
+
     # 3. Backup keyhole slots on the top rail
     kh_x = min(65.0, max(28.0, hw * 0.30))
     for idx, kx in enumerate((-kh_x, kh_x)):
