@@ -195,15 +195,14 @@ def generate(args):
     bool_op(frame, make_box("Cut_Win", -w_hw, w_hw, -w_hh, w_hh, -1.0, frame_z + 1.0))
     bool_op(frame, make_box("Cut_Pocket", px0, hw + 1.0, py0, py1, lip_z, frame_z + 1.0))
 
-    # 2. 4x Corner 45-deg miter dovetail pockets (snug 0.08 mm/side press-fit!)
-    #    Centered near the outer corners so they stay outside the paper pocket.
-    k_len, k_neck, k_head, k_clr = 18.0, 4.5, 6.8, 0.08
-    corner_inset = 5.5
+    # 2. 2x Left-Corner 45-deg miter dovetail pockets (snug 0.08 mm/side press-fit!)
+    #    Placed squarely inside the solid corner rail (zero overhang!).
+    #    (Right corners are locked directly by Right_Edge_Cap's top/bottom dovetail tabs.)
+    k_len, k_neck, k_head, k_clr = 12.0, 3.6, 5.4, 0.08
+    corner_inset = 9.0
     corners = [
         (-hw + corner_inset, +hh - corner_inset, +45.0),
-        (+hw - corner_inset, +hh - corner_inset, -45.0),
         (-hw + corner_inset, -hh + corner_inset, -45.0),
-        (+hw - corner_inset, -hh + corner_inset, +45.0),
     ]
     for idx, (cx, cy, ang) in enumerate(corners):
         bool_op(frame, make_bowtie_prism(f"Cut_CK_{idx}", cx, cy, 4.0, frame_z + 1.0, k_len, k_neck, k_head, angle_deg=ang))
