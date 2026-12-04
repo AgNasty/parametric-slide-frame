@@ -475,12 +475,14 @@ function buildMiterRail(p, which) {
   const whw = p.wWin / 2, whh = p.hWin / 2;
   const isSlideRight = p.slideEdge === 'right';
 
+  const rx0 = isSlideRight ? p.px0 : -p.hw;
+  const rx1 = isSlideRight ? p.hw : p.px1;
   if (which === 'top') {
     addPolyPrism(tris, [[-p.hw, p.hh], [p.hw, p.hh], [whw, whh], [-whw, whh]], 0, lipZ);
-    addPolyPrism(tris, [[-p.hw, p.hh], [p.hw, p.hh], [p.px1, p.py1], [p.px0, p.py1]], lipZ, p.frameZ);
+    addPolyPrism(tris, [[-p.hw, p.hh], [p.hw, p.hh], [rx1, p.py1], [rx0, p.py1]], lipZ, p.frameZ);
   } else if (which === 'bottom') {
     addPolyPrism(tris, [[-whw, -whh], [whw, -whh], [p.hw, -p.hh], [-p.hw, -p.hh]], 0, lipZ);
-    addPolyPrism(tris, [[p.px0, p.py0], [p.px1, p.py0], [p.hw, -p.hh], [-p.hw, -p.hh]], lipZ, p.frameZ);
+    addPolyPrism(tris, [[rx0, p.py0], [rx1, p.py0], [p.hw, -p.hh], [-p.hw, -p.hh]], lipZ, p.frameZ);
   } else if (which === 'left') {
     addPolyPrism(tris, [[-p.hw, -p.hh], [-whw, -whh], [-whw, whh], [-p.hw, p.hh]], 0, lipZ);
     if (isSlideRight) addPolyPrism(tris, [[-p.hw, -p.hh], [p.px0, p.py0], [p.px0, p.py1], [-p.hw, p.hh]], lipZ, p.frameZ);
