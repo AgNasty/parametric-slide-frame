@@ -167,6 +167,12 @@
       <div><label>Slot Height (mm)</label><input id="slotZ" type="number" step="0.2" value="1.0" /></div>
     </div>
 
+    <div class="section-title">Blender CLI (Saved in Browser)</div>
+    <div>
+      <label>Blender Path (optional — saved once automatically)</label>
+      <input id="blenderPath" type="text" placeholder="blender (or C:\Program Files\Blender Foundation\Blender 5.3\blender.exe)" style="width:100%;padding:7px 9px;border-radius:6px;border:1px solid var(--border);background:#0f172a;color:var(--text);font-size:0.82rem;" />
+    </div>
+
     <button class="btn-primary" onclick="downloadZip()">Download All STLs (.zip)</button>
     <button id="copyCmdBtn" class="btn-secondary" onclick="copyBlenderCmd()">Copy Blender CLI Command (--save-blend)</button>
   </section>
@@ -228,7 +234,9 @@ function setView(v) {
 function copyBlenderCmd() {
   const p = getParams();
   const bedMax = p.bedSize === 256 ? 250 : p.bedSize;
-  const cmd = `blender --background --python generate_frame.py -- --paper-w ${p.paperW} --paper-h ${p.paperH} --margin-l ${p.mL} --margin-r ${p.mR} --margin-t ${p.mT} --margin-b ${p.mB} --visible-border ${p.visBorder} --frame-z ${p.frameZ} --slot-z ${p.slotZ} --bed-max ${bedMax} --save-blend --out-dir ./frame_${Math.round(p.paperW)}x${Math.round(p.paperH)}`;
+  const bp = (document.getElementById('blenderPath').value || '').trim();
+  const exe = bp ? `& "${bp}"` : 'blender';
+  const cmd = `${exe} --background --python generate_frame.py -- --paper-w ${p.paperW} --paper-h ${p.paperH} --margin-l ${p.mL} --margin-r ${p.mR} --margin-t ${p.mT} --margin-b ${p.mB} --visible-border ${p.visBorder} --frame-z ${p.frameZ} --slot-z ${p.slotZ} --bed-max ${bedMax} --save-blend --out-dir ./frame_${Math.round(p.paperW)}x${Math.round(p.paperH)}`;
   navigator.clipboard.writeText(cmd).then(() => {
     const btn = document.getElementById('copyCmdBtn');
     const old = btn.textContent;
@@ -236,6 +244,11 @@ function copyBlenderCmd() {
     setTimeout(() => btn.textContent = old, 2200);
   });
 }
+
+// Persist Blender path in localStorage so user only enters it once
+const bpInput = document.getElementById('blenderPath');
+bpInput.value = localStorage.getItem('blenderPath') || '';
+bpInput.addEventListener('input', () => localStorage.setItem('blenderPath', bpInput.value));
 
 function getParams() {
   const paperW = Math.max(40, +document.getElementById('paperW').value || 152.4);
