@@ -235,11 +235,45 @@ def generate(args):
     bool_op(frame, make_y_trapezoid("Cap_Sock_T", cap_cx, py1 - 0.5, py1 + cap_tab_len, 6.2, 9.2, slot_top_z, frame_z + 1.0))
     bool_op(frame, make_y_trapezoid("Cap_Sock_B", cap_cx, py0 + 0.5, py0 - cap_tab_len, 6.2, 9.2, slot_top_z, frame_z + 1.0))
 
-    # 5. Flush recessed top-rail French cleat pocket (0.5 mm clearance)
+    # 5. Flush recessed top-rail French cleat:
+    #    - If rail_top is UNSPLIT (w_outer <= bed_max): build the 45-deg cleat DIRECTLY into rail_top
+    #      by cutting a 45-deg beveled undercut slot (100% support-free, zero gluing!).
+    #    - If rail_top SPLITS (w_outer > bed_max): cut a recessed pocket so a separate single-piece
+    #      frame_cleat.stl bridges and locks rail_top_L and rail_top_R together!
     cleat_len = min(220.0, max(90.0, w_outer * 0.55))
     cleat_z = args.cleat_z
     cleat_h = min(9.0, top_rail_w - 2.0)
-    bool_op(frame, make_box("Cleat_Recess", -cleat_len / 2.0 - 0.3, cleat_len / 2.0 + 0.3, py1 - 0.5, py1 + cleat_h + 0.3, frame_z - cleat_z - 0.5, frame_z + 1.0))
+    top_splits = w_outer > args.bed_max
+
+    def make_cleat_prism(name, length, height, thickness, y0=0.0, z0=0.0, invert_y=False):
+        hl = length / 2.0
+        prof = [(0.0, 0.0), (height, 0.0), (height - thickness, thickness), (0.0, thickness)]
+        if invert_y:
+            prof = [(height - y, z) for (y, z) in reversed(prof)]
+        m = bpy.data.meshes.new(name)
+        o = bpy.data.objects.new(name, m)
+        bpy.context.collection.objects.link(o)
+        bm = bmesh.new()
+        left = [bm.verts.new((-hl, y0 + y, z0 + z)) for (y, z) in prof]
+        right = [bm.verts.new((+hl, y0 + y, z0 + z)) for (y, z) in prof]
+        bm.faces.new(list(reversed(left)))
+        bm.faces.new(right)
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new([left[i], left[j], right[j], right[i]])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(m)
+        bm.free()
+        return o
+
+    if top_splits:
+        bool_op(frame, make_box("Cleat_Recess", -cleat_len / 2.0 - 0.3, cleat_len / 2.0 + 0.3, py1 - 0.5, py1 + cleat_h + 0.3, frame_z - cleat_z - 0.5, frame_z + 1.0))
+    else:
+        # Built-in 45-deg downward-facing cleat carved directly into the back of rail_top!
+        # Cut a 45-deg beveled undercut along the bottom edge of the top rail (Y = py1 .. py1 + cleat_z)
+        # so wall_cleat hooks cleanly behind it with 0.5 mm clearance.
+        undercut = make_cleat_prism("Cleat_Undercut", cleat_len + 1.0, cleat_z + 0.5, cleat_z + 0.5, y0=py1 - 0.5, z0=frame_z - cleat_z - 0.5, invert_y=False)
+        bool_op(frame, undercut)
 
     # 6. Split into 4x 45-deg MITERED RAILS (Top, Bottom, Left, Right)!
     #    Oversize outer/inner edges by pad=10mm along the 45-deg diagonals so the cutter
@@ -288,27 +322,8 @@ def generate(args):
     export_stl(ck, os.path.join(stl_dir, "corner_key.stl"))
     bpy.data.objects.remove(ck, do_unlink=True)
 
-    # 8. Export Flush Recessed French Cleat (wall_cleat + frame_cleat)
+    # 8. Export Flush Recessed French Cleat (wall_cleat; plus bridging frame_cleat only if rail_top splits)
     screw_x = cleat_len * 0.35
-    def make_cleat_prism(name, length, height, thickness):
-        hl = length / 2.0
-        prof = [(0.0, 0.0), (height, 0.0), (height - thickness, thickness), (0.0, thickness)]
-        m = bpy.data.meshes.new(name)
-        o = bpy.data.objects.new(name, m)
-        bpy.context.collection.objects.link(o)
-        bm = bmesh.new()
-        left = [bm.verts.new((-hl, y, z)) for (y, z) in prof]
-        right = [bm.verts.new((+hl, y, z)) for (y, z) in prof]
-        bm.faces.new(list(reversed(left)))
-        bm.faces.new(right)
-        for i in range(4):
-            j = (i + 1) % 4
-            bm.faces.new([left[i], left[j], right[j], right[i]])
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bm.to_mesh(m)
-        bm.free()
-        return o
-
     wc = make_cleat_prism("wall_cleat", cleat_len, 12.0, cleat_z)
     for hx in (-screw_x, screw_x):
         bool_op(wc, make_cylinder("WCS", hx, 3.5, -1.0, cleat_z + 1.0, 2.1))
@@ -316,9 +331,10 @@ def generate(args):
     export_stl(wc, os.path.join(stl_dir, "wall_cleat.stl"))
     bpy.data.objects.remove(wc, do_unlink=True)
 
-    fc = make_cleat_prism("frame_cleat", cleat_len, cleat_h, cleat_z)
-    export_stl(fc, os.path.join(stl_dir, "frame_cleat.stl"))
-    bpy.data.objects.remove(fc, do_unlink=True)
+    if top_splits:
+        fc = make_cleat_prism("frame_cleat", cleat_len, cleat_h, cleat_z)
+        export_stl(fc, os.path.join(stl_dir, "frame_cleat.stl"))
+        bpy.data.objects.remove(fc, do_unlink=True)
 
     # 9. Export Flush-Back Central Crossbar (auto 1-piece <= 245 mm, else 2-piece)
     bx1 = hw - cap_w
