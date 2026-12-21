@@ -197,10 +197,11 @@ def generate(args):
     bool_op(frame, make_box("Cut_Pocket", px0, hw + 1.0, py0, py1, lip_z, frame_z + 1.0))
 
     # 2. 2x Left-Corner 45-deg miter dovetail pockets (snug 0.08 mm/side press-fit!)
-    #    Placed squarely inside the solid corner rail (zero overhang!).
+    #    Sized & inset cleanly inside the solid corner rail so it clears BOTH the outer edge
+    #    AND the inner paper pocket (zero dovetail tips poking into the paper cavity!).
     #    (Right corners are locked directly by Right_Edge_Cap's top/bottom dovetail tabs.)
-    k_len, k_neck, k_head, k_clr = 12.0, 3.6, 5.4, 0.08
-    corner_inset = 9.0
+    k_len, k_neck, k_head, k_clr = 10.0, 3.4, 5.0, 0.08
+    corner_inset = 7.2
     corners = [
         (-hw + corner_inset, +hh - corner_inset, +45.0),
         (-hw + corner_inset, -hh + corner_inset, -45.0),
