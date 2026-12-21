@@ -414,6 +414,8 @@ def generate(args):
             if fn.startswith("rail_") and fn.endswith(".stl"): imp(fn, fn[:-4], mf)
         for idx, (cx, cy, ang) in enumerate(corners):
             imp("corner_key.stl", f"Corner_Key_{idx+1}", mk, loc=(cx, cy, 4.0), rot=(0, 0, math.radians(ang)))
+        if w_outer > args.bed_max:
+            imp("corner_key.stl", "Center_Key_Bottom", mk, loc=(0.0, bot_rail_y, 4.0), rot=(0, 0, 0.0))
         imp("backing_bar.stl", "Backing_Bar", mb, loc=(0, 0, slot_top_z))
         imp("backing_bar_L.stl", "Backing_Bar_L", mb, loc=(0, 0, slot_top_z))
         imp("backing_bar_R.stl", "Backing_Bar_R", mb, loc=(0, 0, slot_top_z))
