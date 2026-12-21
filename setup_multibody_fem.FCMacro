@@ -1,0 +1,86 @@
+"""
+FreeCAD 1.1 Macro: One-click Multi-Body FEM Setup for Parametric Slide-In Frame
+-------------------------------------------------------------------------------
+Opens frame_multibody_fea.step (8 separate solids with exact dovetail joints),
+creates a FEM Analysis container with:
+  - Material: PLA-Generic (E=3640 MPa, nu=0.36, rho=1240 kg/m3)
+  - Fixed Boundary Condition: Built-in 45-deg French cleat face on rail_top
+  - Force Load: 10 N downward (-Y) on the bottom outer face of rail_bottom
+  - Gmsh mesh placeholder (Max size 3 mm) + SolverCcxTools
+
+To run in FreeCAD 1.1:
+  Macro -> Macros... -> select this file -> Execute
+  (Then optionally add Tie/Contact Constraints in the Analysis tree and run CalculiX.)
+"""
+
+import os
+import FreeCAD as App
+import FreeCADGui as Gui
+import Import
+import ObjectsFem
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STEP_PATH = os.path.join(HERE, "frame_multibody_fea.step")
+if not os.path.exists(STEP_PATH):
+    raise FileNotFoundError(f"Missing STEP file: {STEP_PATH}")
+
+doc = App.newDocument("SlideFrame_MultiBody_FEA")
+Import.insert(STEP_PATH, doc.Name)
+doc.recompute()
+
+# Create FEM Analysis container
+analysis = ObjectsFem.makeAnalysis(doc, "Analysis")
+solver = ObjectsFem.makeSolverCalculiXCcxTools(doc, "CalculiXccxTools")
+analysis.addObject(solver)
+
+# Assign PLA-Generic material to all solids
+mat = ObjectsFem.makeMaterialSolid(doc, "PLA_Generic")
+m = mat.Material
+m["Name"] = "PLA-Generic"
+m["YoungsModulus"] = "3640 MPa"
+m["PoissonRatio"] = "0.36"
+m["Density"] = "1240 kg/m^3"
+mat.Material = m
+analysis.addObject(mat)
+
+# Find the exact 45-deg French cleat bearing face (normal has +Y and +Z components inside rail_top)
+# and the bottom outer face (normal = (0, -1, 0) at y_min = -65.8 mm)
+cleat_refs = []
+bottom_refs = []
+for obj in doc.Objects:
+    if not hasattr(obj, "Shape") or not obj.Shape.Solids:
+        continue
+    for fi, face in enumerate(obj.Shape.Faces, start=1):
+        fname = f"Face{fi}"
+        if face.Surface.TypeId == "Part::GeomPlane":
+            n = face.normalAt(0.5, 0.5)
+            c = face.CenterOfMass
+            # 45-deg cleat bearing face on back of top rail
+            if n.y > 0.6 and n.z > 0.6 and c.y > 48.0 and c.z > 5.0 and face.Area > 200.0:
+                cleat_refs.append((obj, (fname,)))
+            # Bottom outer edge face (y = -65.8 mm)
+            if n.y < -0.99 and c.y < -65.0 and face.Area > 500.0:
+                bottom_refs.append((obj, (fname,)))
+
+fixed = ObjectsFem.makeConstraintFixed(doc, "Fixed_FrenchCleat")
+fixed.References = cleat_refs
+analysis.addObject(fixed)
+
+force = ObjectsFem.makeConstraintForce(doc, "Force_10N_Down")
+force.References = bottom_refs
+force.Force = 10.0  # N
+force.Reversed = True  # Point outward/down (-Y) away from the cleat
+analysis.addObject(force)
+
+# Add Gmsh mesh object targeting the imported compound/solids
+mesh = ObjectsFem.makeMeshGmsh(doc, "FEMMeshGmsh")
+mesh.Shape = doc.Objects[0]
+mesh.CharacteristicLengthMax = "3.5 mm"
+analysis.addObject(mesh)
+
+doc.recompute()
+Gui.SendMsgToActiveView("ViewFit")
+App.Console.PrintMessage(
+    f"Loaded multi-body FEA setup: {len(cleat_refs)} cleat face(s), {len(bottom_refs)} bottom face(s).\n"
+    "Next: double-click FEMMeshGmsh -> Apply, then double-click CalculiXccxTools -> Write .inp -> Run!\n"
+)
