@@ -40,6 +40,7 @@ def parse_args():
     p.add_argument("--slot-z", type=float, default=1.0, help="Slide-in paper channel height in mm (1.0=photo/paper, 2.4=with backer)")
     p.add_argument("--cleat-z", type=float, default=6.0, help="French cleat thickness in mm")
     p.add_argument("--tolerance", type=float, default=0.04, help="Per-side dovetail press-fit clearance in mm (0.04=P2S glue-free push-fit, 0.08=glue slip-fit)")
+    p.add_argument("--load-mode", choices=["rear_drop", "slide"], default="rear_drop", help="rear_drop=solid 4-wall frame with removable push-fit backing bar (strongest); slide=open right-edge slot + cap")
     p.add_argument("--bed-max", type=float, default=250.0, help="Max single-rail length before auto-splitting (mm)")
     p.add_argument("--save-blend", action="store_true", help="Also save an assembled frame_assembly.blend for visual inspection")
     p.add_argument("--out-dir", type=str, default=os.path.dirname(os.path.abspath(__file__)), help="Output directory")
@@ -192,15 +193,17 @@ def generate(args):
     print(f"Front window: {w_win:.1f} x {h_win:.1f} mm (equal {args.visible_border:.1f} mm white border)")
     print(f"Outer frame:  {w_outer:.1f} x {h_outer:.1f} mm (symmetrical {border_w:.1f} mm border)")
 
-    # 1. Base frame + window + right-edge slide-in pocket
+    # 1. Base frame + window + rear paper pocket (solid all 4 walls for rear_drop; open right edge for slide)
     frame = make_box("Frame_Full", -hw, hw, -hh, hh, 0.0, frame_z)
     bool_op(frame, make_box("Cut_Win", -w_hw, w_hw, -w_hh, w_hh, -1.0, frame_z + 1.0))
-    bool_op(frame, make_box("Cut_Pocket", px0, hw + 1.0, py0, py1, lip_z, frame_z + 1.0))
+    if args.load_mode == "rear_drop":
+        bool_op(frame, make_box("Cut_Pocket", px0, px1, py0, py1, lip_z, frame_z + 1.0))
+    else:
+        bool_op(frame, make_box("Cut_Pocket", px0, hw + 1.0, py0, py1, lip_z, frame_z + 1.0))
 
-    # 2. 2x Left-Corner 45-deg miter dovetail pockets (verified P2S glue-free push-fit tolerance!)
-    #    Sized & inset cleanly inside the solid corner rail so it clears BOTH the outer edge
-    #    AND the inner paper pocket (zero dovetail tips poking into the paper cavity!).
-    #    (Right corners are locked directly by Right_Edge_Cap's top/bottom dovetail tabs.)
+    # 2. Corner 45-deg miter dovetail pockets (verified P2S glue-free push-fit tolerance!)
+    #    - rear_drop: all 4 corners identical & symmetrical (solid 12 mm walls all around!)
+    #    - slide: left 2 corners only (right corners locked by Right_Edge_Cap)
     tol = args.tolerance
     k_len, k_neck, k_head, k_clr = 10.0, 3.4, 5.0, tol
     corner_inset = 7.2
@@ -208,6 +211,11 @@ def generate(args):
         (-hw + corner_inset, +hh - corner_inset, +45.0),
         (-hw + corner_inset, -hh + corner_inset, -45.0),
     ]
+    if args.load_mode == "rear_drop":
+        corners += [
+            (+hw - corner_inset, +hh - corner_inset, -45.0),
+            (+hw - corner_inset, -hh + corner_inset, +45.0),
+        ]
     for idx, (cx, cy, ang) in enumerate(corners):
         bool_op(frame, make_bowtie_prism(f"Cut_CK_{idx}", cx, cy, 4.0, frame_z + 1.0, k_len, k_neck, k_head, angle_deg=ang))
 
@@ -226,32 +234,29 @@ def generate(args):
         bool_op(frame, make_box(f"KHS_{idx}", kx - 2.2, kx + 2.2, ky_e, ky_t, 8.0, frame_z + 1.0))
         bool_op(frame, make_cylinder(f"KHT_{idx}", kx, ky_t, 8.0, frame_z + 1.0, 2.2, segs=24))
 
-    # 4. Crossbar left dovetail seat + right-edge cap corner dovetail sockets (using --tolerance)
-    #    IMPORTANT: At the right corners, the 45-deg miter cuts through a vertical tab and leaves a
-    #    fragile triangular sliver. Instead, the top/bottom rear walls (Z = slot_top_z .. frame_z)
-    #    extend solidly all the way to +hw, and Right_Edge_Cap locks in with beefy HORIZONTAL (-X)
-    #    dovetail tabs completely inside the solid top/bottom rails (zero slivers!).
+    # 4. Crossbar dovetail seat(s) (using --tolerance)
     bar_h = 36.0
     bar_seat_d = min(12.0, (hw + px0) - 4.0)
+    bar_seat_d_r = min(12.0, (hw - px1) - 4.0)
     dt_neck, dt_head = 22.0, 32.0
     bool_op(frame, make_x_trapezoid("Seat_L", px0 + 0.5, px0 - bar_seat_d, dt_neck + 2*tol, dt_head + 2*tol, slot_top_z, frame_z + 1.0))
 
     cap_w = 12.0
-    cap_tab_len = 11.0  # Shoots 11 mm leftward (-X) into solid top & bottom rails (far from miter!)
-    tab_neck = min(5.5, top_rail_w - 5.0)
-    tab_head = min(8.0, top_rail_w - 2.6)
-    top_tab_y = 0.5 * (py1 + hh)
-    bot_tab_y = 0.5 * (py0 - hh)
-    cap_tab_x_in = hw - cap_w + 0.5
-    cap_tab_x_out = hw - cap_w - cap_tab_len
-    # Carve full-height flush seat on the right rear edge (hw-cap_w .. hw, -hh..+hh, Z = slot_top_z..frame_z)
-    # so rail_top/rail_bottom end cleanly with ZERO overlap and ZERO triangular miter sliver!
-    bool_op(frame, make_box("Cap_Seat_Rear", hw - cap_w, hw + 1.0, -hh - 1.0, hh + 1.0, slot_top_z, frame_z + 1.0))
-
-    bool_op(frame,
-            make_poly_prism("Cap_Sock_T", [(cap_tab_x_out, top_tab_y - (tab_head + 2*tol)/2), (cap_tab_x_in, top_tab_y - (tab_neck + 2*tol)/2), (cap_tab_x_in, top_tab_y + (tab_neck + 2*tol)/2), (cap_tab_x_out, top_tab_y + (tab_head + 2*tol)/2)], slot_top_z, frame_z + 1.0))
-    bool_op(frame,
-            make_poly_prism("Cap_Sock_B", [(cap_tab_x_out, bot_tab_y - (tab_head + 2*tol)/2), (cap_tab_x_in, bot_tab_y - (tab_neck + 2*tol)/2), (cap_tab_x_in, bot_tab_y + (tab_neck + 2*tol)/2), (cap_tab_x_out, bot_tab_y + (tab_head + 2*tol)/2)], slot_top_z, frame_z + 1.0))
+    if args.load_mode == "rear_drop":
+        # Symmetrical solid right-rail dovetail seat for drop-in removable Backing_Bar!
+        bool_op(frame, make_x_trapezoid("Seat_R", px1 - 0.5, px1 + bar_seat_d_r, dt_neck + 2*tol, dt_head + 2*tol, slot_top_z, frame_z + 1.0))
+    else:
+        # Slide-in mode: full-height flush right rear seat + horizontal (-X) dovetail tabs
+        cap_tab_len = 11.0
+        tab_neck = min(5.5, top_rail_w - 5.0)
+        tab_head = min(8.0, top_rail_w - 2.6)
+        top_tab_y = 0.5 * (py1 + hh)
+        bot_tab_y = 0.5 * (py0 - hh)
+        cap_tab_x_in = hw - cap_w + 0.5
+        cap_tab_x_out = hw - cap_w - cap_tab_len
+        bool_op(frame, make_box("Cap_Seat_Rear", hw - cap_w, hw + 1.0, -hh - 1.0, hh + 1.0, slot_top_z, frame_z + 1.0))
+        bool_op(frame, make_poly_prism("Cap_Sock_T", [(cap_tab_x_out, top_tab_y - (tab_head + 2*tol)/2), (cap_tab_x_in, top_tab_y - (tab_neck + 2*tol)/2), (cap_tab_x_in, top_tab_y + (tab_neck + 2*tol)/2), (cap_tab_x_out, top_tab_y + (tab_head + 2*tol)/2)], slot_top_z, frame_z + 1.0))
+        bool_op(frame, make_poly_prism("Cap_Sock_B", [(cap_tab_x_out, bot_tab_y - (tab_head + 2*tol)/2), (cap_tab_x_in, bot_tab_y - (tab_neck + 2*tol)/2), (cap_tab_x_in, bot_tab_y + (tab_neck + 2*tol)/2), (cap_tab_x_out, bot_tab_y + (tab_head + 2*tol)/2)], slot_top_z, frame_z + 1.0))
 
     # 5. Flush recessed top-rail French cleat:
     #    - If rail_top is UNSPLIT (w_outer <= bed_max): build the 45-deg cleat DIRECTLY into rail_top
@@ -355,13 +360,20 @@ def generate(args):
         bpy.data.objects.remove(fc, do_unlink=True)
 
     # 9. Export Flush-Back Central Crossbar (auto 1-piece <= 245 mm, else 2-piece)
-    bx1 = hw - cap_w
     bar_z = frame_z - slot_top_z
-    total_bar_len = (bx1 + 6.5) - (px0 - bar_seat_d)
+    if args.load_mode == "rear_drop":
+        bx1 = px1
+        total_bar_len = (px1 + bar_seat_d_r) - (px0 - bar_seat_d)
+        r_dt_fn = lambda: make_x_trapezoid("BR_DT", px1 - 0.5, px1 + bar_seat_d_r - tol, dt_neck, dt_head, 0.0, bar_z)
+    else:
+        bx1 = hw - cap_w
+        total_bar_len = (bx1 + 6.5) - (px0 - bar_seat_d)
+        r_dt_fn = lambda: make_x_trapezoid("BR_DT", bx1 - 0.5, bx1 + 6.5, 10.0, 16.0, 2.0, bar_z)
+
     if total_bar_len <= 245.0:
         bar_one = make_box("backing_bar", px0, bx1, -bar_h / 2.0, bar_h / 2.0, 0.0, bar_z)
         bool_op(bar_one, make_x_trapezoid("BL_DT", px0 + 0.5, px0 - bar_seat_d + tol, dt_neck, dt_head, 0.0, bar_z), "UNION")
-        bool_op(bar_one, make_x_trapezoid("BR_DT", bx1 - 0.5, bx1 + 6.5, 10.0, 16.0, 2.0, bar_z), "UNION")
+        bool_op(bar_one, r_dt_fn(), "UNION")
         export_stl(bar_one, os.path.join(stl_dir, "backing_bar.stl"))
         bpy.data.objects.remove(bar_one, do_unlink=True)
     else:
@@ -373,21 +385,19 @@ def generate(args):
 
         bar_R = make_box("backing_bar_R", 0.0, bx1, -bar_h / 2.0, bar_h / 2.0, 0.0, bar_z)
         bool_op(bar_R, make_x_trapezoid("BC_Cut", -0.5, 14.0 + tol, 12.0 + 2*tol, 20.0 + 2*tol, -1.0, bar_z + 1.0), "DIFFERENCE")
-        bool_op(bar_R, make_x_trapezoid("BR_DT", bx1 - 0.5, bx1 + 6.5, 10.0, 16.0, 2.0, bar_z), "UNION")
+        bool_op(bar_R, r_dt_fn(), "UNION")
         export_stl(bar_R, os.path.join(stl_dir, "backing_bar_R.stl"))
         bpy.data.objects.remove(bar_R, do_unlink=True)
 
-    # 10. Export 3-point locked right-edge slot cap (full outer height -hh..+hh with ZERO slivers!)
-    #     Horizontal (-X) dovetail tabs lock cleanly into the solid top & bottom rails (far from 45-deg miter),
-    #     while the center socket locks Backing_Bar.
-    cap_z = frame_z - slot_top_z
-    cap = make_box("right_edge_cap", hw - cap_w, hw, -hh, hh, 0.0, cap_z)
-    # Trim top & bottom rear corners cleanly to match the horizontal dovetail tab shoulder
-    bool_op(cap, make_poly_prism("CT_T", [(cap_tab_x_out + tol, top_tab_y - tab_head/2), (cap_tab_x_in, top_tab_y - tab_neck/2), (cap_tab_x_in, top_tab_y + tab_neck/2), (cap_tab_x_out + tol, top_tab_y + tab_head/2)], 0.0, cap_z), "UNION")
-    bool_op(cap, make_poly_prism("CT_B", [(cap_tab_x_out + tol, bot_tab_y - tab_head/2), (cap_tab_x_in, bot_tab_y - tab_neck/2), (cap_tab_x_in, bot_tab_y + tab_neck/2), (cap_tab_x_out + tol, bot_tab_y + tab_head/2)], 0.0, cap_z), "UNION")
-    bool_op(cap, make_x_trapezoid("CM_S", bx1 - 0.5, bx1 + 6.5 + tol, 10.0 + 2*tol, 16.0 + 2*tol, 2.0, cap_z + 1.0), "DIFFERENCE")
-    export_stl(cap, os.path.join(stl_dir, "right_edge_cap.stl"))
-    bpy.data.objects.remove(cap, do_unlink=True)
+    # 10. Export 3-point locked right-edge slot cap ONLY in slide mode
+    if args.load_mode == "slide":
+        cap_z = frame_z - slot_top_z
+        cap = make_box("right_edge_cap", hw - cap_w, hw, -hh, hh, 0.0, cap_z)
+        bool_op(cap, make_poly_prism("CT_T", [(cap_tab_x_out + tol, top_tab_y - tab_head/2), (cap_tab_x_in, top_tab_y - tab_neck/2), (cap_tab_x_in, top_tab_y + tab_neck/2), (cap_tab_x_out + tol, top_tab_y + tab_head/2)], 0.0, cap_z), "UNION")
+        bool_op(cap, make_poly_prism("CT_B", [(cap_tab_x_out + tol, bot_tab_y - tab_head/2), (cap_tab_x_in, bot_tab_y - tab_neck/2), (cap_tab_x_in, bot_tab_y + tab_neck/2), (cap_tab_x_out + tol, bot_tab_y + tab_head/2)], 0.0, cap_z), "UNION")
+        bool_op(cap, make_x_trapezoid("CM_S", bx1 - 0.5, bx1 + 6.5 + tol, 10.0 + 2*tol, 16.0 + 2*tol, 2.0, cap_z + 1.0), "DIFFERENCE")
+        export_stl(cap, os.path.join(stl_dir, "right_edge_cap.stl"))
+        bpy.data.objects.remove(cap, do_unlink=True)
 
     if args.save_blend:
         clear_scene()
