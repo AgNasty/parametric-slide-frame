@@ -468,7 +468,15 @@ def generate(args):
         def imp(fn, n, m, loc=(0,0,0), rot=(0,0,0)):
             fp = os.path.join(stl_dir, fn)
             if not os.path.exists(fp): return
-            bpy.ops.wm.stl_import(filepath=fp); o = bpy.context.active_object; o.name, o.location, o.rotation_euler = n, loc, rot; o.data.materials.clear(); o.data.materials.append(m)
+            bpy.ops.wm.stl_import(filepath=fp)
+            o = bpy.context.active_object
+            o.name, o.location, o.rotation_euler = n, loc, rot
+            bpy.ops.object.select_all(action="DESELECT")
+            o.select_set(True)
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            o.data.materials.clear()
+            o.data.materials.append(m)
         for fn in sorted(os.listdir(stl_dir)):
             if fn.startswith("rail_") and fn.endswith(".stl"): imp(fn, fn[:-4], mf)
         for idx, (cx, cy, ang) in enumerate(corners):
