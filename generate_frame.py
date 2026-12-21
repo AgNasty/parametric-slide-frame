@@ -227,16 +227,31 @@ def generate(args):
         bool_op(frame, make_cylinder(f"KHT_{idx}", kx, ky_t, 8.0, frame_z + 1.0, 2.2, segs=24))
 
     # 4. Crossbar left dovetail seat + right-edge cap corner dovetail sockets (using --tolerance)
+    #    IMPORTANT: At the right corners, the 45-deg miter cuts through a vertical tab and leaves a
+    #    fragile triangular sliver. Instead, the top/bottom rear walls (Z = slot_top_z .. frame_z)
+    #    extend solidly all the way to +hw, and Right_Edge_Cap locks in with beefy HORIZONTAL (-X)
+    #    dovetail tabs completely inside the solid top/bottom rails (zero slivers!).
     bar_h = 36.0
     bar_seat_d = min(12.0, (hw + px0) - 4.0)
     dt_neck, dt_head = 22.0, 32.0
     bool_op(frame, make_x_trapezoid("Seat_L", px0 + 0.5, px0 - bar_seat_d, dt_neck + 2*tol, dt_head + 2*tol, slot_top_z, frame_z + 1.0))
 
     cap_w = 12.0
-    cap_cx = hw - cap_w / 2.0
-    cap_tab_len = min(8.0, top_rail_w - 2.5)
-    bool_op(frame, make_y_trapezoid("Cap_Sock_T", cap_cx, py1 - 0.5, py1 + cap_tab_len, 6.0 + 2*tol, 9.0 + 2*tol, slot_top_z, frame_z + 1.0))
-    bool_op(frame, make_y_trapezoid("Cap_Sock_B", cap_cx, py0 + 0.5, py0 - cap_tab_len, 6.0 + 2*tol, 9.0 + 2*tol, slot_top_z, frame_z + 1.0))
+    cap_tab_len = 11.0  # Shoots 11 mm leftward (-X) into solid top & bottom rails (far from miter!)
+    tab_neck = min(5.5, top_rail_w - 5.0)
+    tab_head = min(8.0, top_rail_w - 2.6)
+    top_tab_y = 0.5 * (py1 + hh)
+    bot_tab_y = 0.5 * (py0 - hh)
+    cap_tab_x_in = hw - cap_w + 0.5
+    cap_tab_x_out = hw - cap_w - cap_tab_len
+    # Carve full-height flush seat on the right rear edge (hw-cap_w .. hw, -hh..+hh, Z = slot_top_z..frame_z)
+    # so rail_top/rail_bottom end cleanly with ZERO overlap and ZERO triangular miter sliver!
+    bool_op(frame, make_box("Cap_Seat_Rear", hw - cap_w, hw + 1.0, -hh - 1.0, hh + 1.0, slot_top_z, frame_z + 1.0))
+
+    bool_op(frame,
+            make_poly_prism("Cap_Sock_T", [(cap_tab_x_out, top_tab_y - (tab_head + 2*tol)/2), (cap_tab_x_in, top_tab_y - (tab_neck + 2*tol)/2), (cap_tab_x_in, top_tab_y + (tab_neck + 2*tol)/2), (cap_tab_x_out, top_tab_y + (tab_head + 2*tol)/2)], slot_top_z, frame_z + 1.0))
+    bool_op(frame,
+            make_poly_prism("Cap_Sock_B", [(cap_tab_x_out, bot_tab_y - (tab_head + 2*tol)/2), (cap_tab_x_in, bot_tab_y - (tab_neck + 2*tol)/2), (cap_tab_x_in, bot_tab_y + (tab_neck + 2*tol)/2), (cap_tab_x_out, bot_tab_y + (tab_head + 2*tol)/2)], slot_top_z, frame_z + 1.0))
 
     # 5. Flush recessed top-rail French cleat:
     #    - If rail_top is UNSPLIT (w_outer <= bed_max): build the 45-deg cleat DIRECTLY into rail_top
@@ -362,11 +377,14 @@ def generate(args):
         export_stl(bar_R, os.path.join(stl_dir, "backing_bar_R.stl"))
         bpy.data.objects.remove(bar_R, do_unlink=True)
 
-    # 10. Export 3-point locked right-edge slot cap
+    # 10. Export 3-point locked right-edge slot cap (full outer height -hh..+hh with ZERO slivers!)
+    #     Horizontal (-X) dovetail tabs lock cleanly into the solid top & bottom rails (far from 45-deg miter),
+    #     while the center socket locks Backing_Bar.
     cap_z = frame_z - slot_top_z
-    cap = make_box("right_edge_cap", hw - cap_w, hw, py0, py1, 0.0, cap_z)
-    bool_op(cap, make_y_trapezoid("CT_T", cap_cx, py1 - 0.5, py1 + cap_tab_len - tol, 6.0, 9.0, 0.0, cap_z), "UNION")
-    bool_op(cap, make_y_trapezoid("CT_B", cap_cx, py0 + 0.5, py0 - cap_tab_len + tol, 6.0, 9.0, 0.0, cap_z), "UNION")
+    cap = make_box("right_edge_cap", hw - cap_w, hw, -hh, hh, 0.0, cap_z)
+    # Trim top & bottom rear corners cleanly to match the horizontal dovetail tab shoulder
+    bool_op(cap, make_poly_prism("CT_T", [(cap_tab_x_out + tol, top_tab_y - tab_head/2), (cap_tab_x_in, top_tab_y - tab_neck/2), (cap_tab_x_in, top_tab_y + tab_neck/2), (cap_tab_x_out + tol, top_tab_y + tab_head/2)], 0.0, cap_z), "UNION")
+    bool_op(cap, make_poly_prism("CT_B", [(cap_tab_x_out + tol, bot_tab_y - tab_head/2), (cap_tab_x_in, bot_tab_y - tab_neck/2), (cap_tab_x_in, bot_tab_y + tab_neck/2), (cap_tab_x_out + tol, bot_tab_y + tab_head/2)], 0.0, cap_z), "UNION")
     bool_op(cap, make_x_trapezoid("CM_S", bx1 - 0.5, bx1 + 6.5 + tol, 10.0 + 2*tol, 16.0 + 2*tol, 2.0, cap_z + 1.0), "DIFFERENCE")
     export_stl(cap, os.path.join(stl_dir, "right_edge_cap.stl"))
     bpy.data.objects.remove(cap, do_unlink=True)
