@@ -18,6 +18,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 import Import
 import ObjectsFem
+from BOPTools import SplitFeatures
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STEP_PATH = os.path.join(HERE, "frame_multibody_fea.step")
@@ -26,6 +27,16 @@ if not os.path.exists(STEP_PATH):
 
 doc = App.newDocument("SlideFrame_MultiBody_FEA")
 Import.insert(STEP_PATH, doc.Name)
+doc.recompute()
+
+# Collect the 8 individual solid features (skip App::Part containers)
+solids = [o for o in doc.Objects if o.isDerivedFrom("Part::Feature") and o.Shape.Solids]
+
+# Build a single CompSolid BooleanFragments object so Gmsh creates a conformal
+# shared mesh across all 8 bonded/glued parts with zero manual Tie Constraints!
+bf = SplitFeatures.makeBooleanFragments(name="Frame_CompSolid")
+bf.Objects = solids
+bf.Mode = "CompSolid"
 doc.recompute()
 
 # Create FEM Analysis container
@@ -43,24 +54,18 @@ m["Density"] = "1240 kg/m^3"
 mat.Material = m
 analysis.addObject(mat)
 
-# Find the exact 45-deg French cleat bearing face (normal has +Y and +Z components inside rail_top)
-# and the bottom outer face (normal = (0, -1, 0) at y_min = -65.8 mm)
+# Find the exact 45-deg French cleat bearing face and bottom outer face on bf
 cleat_refs = []
 bottom_refs = []
-for obj in doc.Objects:
-    if not hasattr(obj, "Shape") or not obj.Shape.Solids:
-        continue
-    for fi, face in enumerate(obj.Shape.Faces, start=1):
-        fname = f"Face{fi}"
-        if face.Surface.TypeId == "Part::GeomPlane":
-            n = face.normalAt(0.5, 0.5)
-            c = face.CenterOfMass
-            # 45-deg cleat bearing face on back of top rail
-            if n.y > 0.6 and n.z > 0.6 and c.y > 48.0 and c.z > 5.0 and face.Area > 200.0:
-                cleat_refs.append((obj, (fname,)))
-            # Bottom outer edge face (y = -65.8 mm)
-            if n.y < -0.99 and c.y < -65.0 and face.Area > 500.0:
-                bottom_refs.append((obj, (fname,)))
+for fi, face in enumerate(bf.Shape.Faces, start=1):
+    fname = f"Face{fi}"
+    if face.Surface.TypeId == "Part::GeomPlane":
+        n = face.normalAt(0.5, 0.5)
+        c = face.CenterOfMass
+        if n.y > 0.6 and n.z > 0.6 and c.y > 48.0 and c.z > 5.0 and face.Area > 200.0:
+            cleat_refs.append((bf, (fname,)))
+        if n.y < -0.99 and c.y < -65.0 and face.Area > 500.0:
+            bottom_refs.append((bf, (fname,)))
 
 fixed = ObjectsFem.makeConstraintFixed(doc, "Fixed_FrenchCleat")
 fixed.References = cleat_refs
@@ -72,15 +77,20 @@ force.Force = 10.0  # N
 force.Reversed = True  # Point outward/down (-Y) away from the cleat
 analysis.addObject(force)
 
-# Add Gmsh mesh object targeting the imported compound/solids
+# Add Gmsh mesh object directly targeting Frame_CompSolid
 mesh = ObjectsFem.makeMeshGmsh(doc, "FEMMeshGmsh")
-mesh.Shape = doc.Objects[0]
+mesh.Shape = bf
 mesh.CharacteristicLengthMax = "3.5 mm"
 analysis.addObject(mesh)
+
+# Hide raw imported solids so only Frame_CompSolid is visible
+for s in solids:
+    if hasattr(s, "ViewObject") and s.ViewObject:
+        s.ViewObject.Visibility = False
 
 doc.recompute()
 Gui.SendMsgToActiveView("ViewFit")
 App.Console.PrintMessage(
-    f"Loaded multi-body FEA setup: {len(cleat_refs)} cleat face(s), {len(bottom_refs)} bottom face(s).\n"
+    f"Ready! {len(solids)} solids merged into CompSolid ({len(cleat_refs)} cleat face(s), {len(bottom_refs)} bottom face(s)).\n"
     "Next: double-click FEMMeshGmsh -> Apply, then double-click CalculiXccxTools -> Write .inp -> Run!\n"
 )
