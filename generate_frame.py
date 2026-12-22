@@ -174,8 +174,14 @@ def generate(args):
 
     w_art = args.paper_w - args.margin_l - args.margin_r
     h_art = args.paper_h - args.margin_t - args.margin_b
-    w_win = w_art + 2.0 * args.visible_border
-    h_win = h_art + 2.0 * args.visible_border
+    # Enforce >= 3.0 mm front lip overlap on every side so artwork can never fall out the front!
+    MIN_LIP = 3.0
+    max_vis_w = max(0.0, min(args.margin_l, args.margin_r) - MIN_LIP)
+    max_vis_h = max(0.0, min(args.margin_t, args.margin_b) - MIN_LIP)
+    w_win = min(w_art + 2.0 * args.visible_border, args.paper_w - 2.0 * MIN_LIP)
+    h_win = min(h_art + 2.0 * args.visible_border, args.paper_h - 2.0 * MIN_LIP)
+    if args.visible_border > min(max_vis_w, max_vis_h):
+        print(f"[INFO] Clamped front window to guarantee >= {MIN_LIP:.1f} mm lip overlap on all sides.")
 
     w_pocket = args.paper_w + 2.0
     h_pocket = args.paper_h + 2.0

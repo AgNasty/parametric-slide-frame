@@ -313,8 +313,15 @@ function getParams() {
 
   const wArt = Math.max(20, paperW - mL - mR);
   const hArt = Math.max(20, paperH - mT - mB);
-  const wWin = wArt + 2 * visBorder;
-  const hWin = hArt + 2 * visBorder;
+  // Enforce >= 3.0 mm front lip overlap on every side so artwork can never fall out the front!
+  const MIN_LIP = 3.0;
+  const rawWWin = wArt + 2 * visBorder;
+  const rawHWin = hArt + 2 * visBorder;
+  const maxWWin = Math.max(20, paperW - 2 * MIN_LIP);
+  const maxHWin = Math.max(20, paperH - 2 * MIN_LIP);
+  const wWin = Math.min(rawWWin, maxWWin);
+  const hWin = Math.min(rawHWin, maxHWin);
+  const lipClamped = (rawWWin > maxWWin + 0.01) || (rawHWin > maxHWin + 0.01);
 
   const wPocket = paperW + 2.0;
   const hPocket = paperH + 2.0;
@@ -338,7 +345,7 @@ function getParams() {
 
   return {
     paperW, paperH, mL, mR, mT, mB, visBorder, frameZ, slotZ, loadMode, tolerance, slideEdge, cleatEdge, bedSize,
-    wArt, hArt, wWin, hWin, wPocket, hPocket, pocketOx, pocketOy, px0, px1, py0, py1,
+    wArt, hArt, wWin, hWin, lipClamped, wPocket, hPocket, pocketOx, pocketOy, px0, px1, py0, py1,
     borderW, wOuter, hOuter, hw, hh
   };
 }
@@ -347,10 +354,12 @@ function update() {
   const p = getParams();
   const fits = p.hw <= p.bedSize - 4 && p.hh <= p.bedSize - 4;
   const badge = document.getElementById('bedBadge');
-  badge.className = 'badge ' + (fits ? 'ok' : 'warn');
-  badge.textContent = fits
-    ? `Fits ${p.bedSize} × ${p.bedSize} mm Bed (${p.hw.toFixed(1)} × ${p.hh.toFixed(1)} mm/quad)`
-    : `Exceeds ${p.bedSize} mm Bed (${p.hw.toFixed(1)} × ${p.hh.toFixed(1)} mm/quad)`;
+  badge.className = 'badge ' + (fits && !p.lipClamped ? 'ok' : 'warn');
+  badge.textContent = p.lipClamped
+    ? `Min 3.0 mm lip applied (${p.wWin.toFixed(1)} × ${p.hWin.toFixed(1)} mm window)`
+    : fits
+      ? `Fits ${p.bedSize} × ${p.bedSize} mm Bed (${p.hw.toFixed(1)} × ${p.hh.toFixed(1)} mm/quad)`
+      : `Exceeds ${p.bedSize} mm Bed (${p.hw.toFixed(1)} × ${p.hh.toFixed(1)} mm/quad)`;
 
   document.getElementById('stats').innerHTML = `
     <div class="stat"><div class="k">Outer Frame</div><div class="v">${p.wOuter.toFixed(1)} &times; ${p.hOuter.toFixed(1)} mm</div></div>
