@@ -212,7 +212,8 @@
       <input id="blenderPath" type="text" placeholder="blender (or C:\Program Files\Blender Foundation\Blender 5.3\blender.exe)" style="width:100%;padding:7px 9px;border-radius:6px;border:1px solid var(--border);background:#0f172a;color:var(--text);font-size:0.82rem;" />
     </div>
 
-    <button class="btn-primary" onclick="downloadZip()">Download All STLs (.zip)</button>
+    <button id="dlZipBtn" class="btn-primary" onclick="window.downloadExactZip ? window.downloadExactZip() : downloadZip()">Download Exact Push-Fit STLs (.zip)</button>
+    <div id="wasmStatus" style="font-size:0.74rem;color:var(--muted);margin-top:6px;text-align:center;">Loading in-browser Manifold 3D boolean engine…</div>
     <button id="copyCmdBtn" class="btn-secondary" onclick="copyBlenderCmd()">Copy Blender CLI Command (--save-blend)</button>
   </section>
 
@@ -647,6 +648,259 @@ update();
 <script type="module">
 import * as THREE from 'https://esm.sh/three@0.160.0';
 import { OrbitControls } from 'https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+let M3D = null;
+(async () => {
+  const statusEl = document.getElementById('wasmStatus');
+  try {
+    const mod = await import('https://esm.sh/manifold-3d@3.2.1');
+    const wasm = await mod.default();
+    wasm.setup();
+    M3D = wasm;
+    if (statusEl) statusEl.textContent = '✓ In-browser Manifold 3D engine ready (no Blender required for notched push-fit STLs)';
+    if (statusEl) statusEl.style.color = '#22c55e';
+  } catch (err) {
+    console.warn('Manifold WASM load failed, falling back to basic STL export:', err);
+    if (statusEl) statusEl.textContent = 'Offline/blocked WASM — ZIP uses simplified geometry (use Blender CLI for dovetails)';
+  }
+})();
+
+function ensureCCW(pts) {
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+    area += x1 * y2 - x2 * y1;
+  }
+  return area < 0 ? [...pts].reverse() : pts;
+}
+
+function mBox(x0, x1, y0, y1, z0, z1) {
+  return M3D.Manifold.cube([x1 - x0, y1 - y0, z1 - z0], false).translate([x0, y0, z0]);
+}
+
+function mPrism(pts, z0, z1) {
+  const cs = new M3D.CrossSection([ensureCCW(pts)]);
+  const m = M3D.Manifold.extrude(cs, z1 - z0).translate([0, 0, z0]);
+  cs.delete();
+  return m;
+}
+
+function mBowtie(cx, cy, z0, z1, length, neck, head, angDeg = 0) {
+  const hl = length / 2, hn = neck / 2, hh = head / 2;
+  const rad = angDeg * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+  const raw = [[-hl, -hh], [0, -hn], [hl, -hh], [hl, hh], [0, hn], [-hl, hh]];
+  return mPrism(raw.map(([x, y]) => [cx + x * ca - y * sa, cy + x * sa + y * ca]), z0, z1);
+}
+
+function mXTrap(xIn, xOut, wIn, wOut, z0, z1, cy = 0) {
+  return mPrism([[xOut, cy - wOut / 2], [xIn, cy - wIn / 2], [xIn, cy + wIn / 2], [xOut, cy + wOut / 2]], z0, z1);
+}
+
+function mYTrap(cx, yIn, yOut, wIn, wOut, z0, z1) {
+  return mPrism([[cx - wOut / 2, yOut], [cx - wIn / 2, yIn], [cx + wIn / 2, yIn], [cx + wOut / 2, yOut]], z0, z1);
+}
+
+function mCleat(len, h, th, y0 = 0, z0 = 0) {
+  // Extrude triangle/trapezoid cross-section along X (rotated from Z-extrude)
+  const prof = [[0, 0], [h, 0], [h - th, th], [0, th]];
+  const cs = new M3D.CrossSection([ensureCCW(prof)]);
+  const ext = M3D.Manifold.extrude(cs, len).translate([0, 0, -len / 2]);
+  cs.delete();
+  // Map local (x->Y, y->Z, z->X) via 90-deg rotations
+  return ext.rotate([90, 0, 90]).translate([0, y0, z0]);
+}
+
+function manifoldToTris(man) {
+  const mesh = man.getMesh();
+  const vp = mesh.vertProperties;
+  const tv = mesh.triVerts;
+  const stride = mesh.numProp;
+  const tris = [];
+  for (let i = 0; i < tv.length; i += 3) {
+    const a = tv[i] * stride, b = tv[i + 1] * stride, c = tv[i + 2] * stride;
+    tris.push([
+      [vp[a], vp[a + 1], vp[a + 2]],
+      [vp[b], vp[b + 1], vp[b + 2]],
+      [vp[c], vp[c + 1], vp[c + 2]],
+    ]);
+  }
+  return tris;
+}
+
+window.downloadExactZip = function() {
+  if (!M3D) { downloadZip(); return; }
+  const btn = document.getElementById('dlZipBtn');
+  const oldTxt = btn.textContent;
+  btn.textContent = 'Cutting dovetails in browser…';
+  setTimeout(() => {
+    try {
+      const p = getParams();
+      const bedMax = p.bedSize === 256 ? 250 : p.bedSize;
+      const lipZ = 2.4, slotTopZ = lipZ + p.slotZ, frameZ = p.frameZ, barZ = frameZ - slotTopZ;
+      const hw = p.hw, hh = p.hh, whw = p.wWin / 2, whh = p.hWin / 2;
+      const px0 = p.px0, px1 = p.px1, py0 = p.py0, py1 = p.py1;
+      const topRailW = hh - py1;
+      const tol = p.tolerance;
+      const topSplits = p.wOuter > bedMax;
+      const isRearDrop = p.loadMode === 'rear_drop';
+      const isSlideRight = p.slideEdge === 'right';
+      const files = [];
+      const addM = (name, m) => {
+        files.push({ name, data: trisToBinarySTL(manifoldToTris(m)) });
+        m.delete();
+      };
+
+      // 1. Base frame - window - pocket
+      let frame = mBox(-hw, hw, -hh, hh, 0, frameZ);
+      frame = frame.subtract(mBox(-whw, whw, -whh, whh, -1, frameZ + 1));
+      if (isRearDrop) {
+        frame = frame.subtract(mBox(px0, px1, py0, py1, lipZ, frameZ + 1));
+      } else if (isSlideRight) {
+        frame = frame.subtract(mBox(px0, hw + 1, py0, py1, lipZ, frameZ + 1));
+      } else {
+        frame = frame.subtract(mBox(-hw - 1, px1, py0, py1, lipZ, frameZ + 1));
+      }
+
+      // 2. Corner miter bow-tie pockets
+      const kLen = 10, kNeck = 3.4, kHead = 5.0, ins = 7.2;
+      const corners = [];
+      if (isRearDrop || isSlideRight) corners.push([-hw + ins, hh - ins, 45], [-hw + ins, -hh + ins, -45]);
+      if (isRearDrop || !isSlideRight) corners.push([hw - ins, hh - ins, -45], [hw - ins, -hh + ins, 45]);
+      for (const [cx, cy, ang] of corners) {
+        frame = frame.subtract(mBowtie(cx, cy, 4.0, frameZ + 1, kLen, kNeck, kHead, ang));
+      }
+
+      // 3. Triangulated corner gusset pockets (rear_drop)
+      const barH = 36, cleatLen = Math.min(220, Math.max(90, p.wOuter * 0.55));
+      const splintLen = Math.min(160, Math.max(80, p.wOuter * 0.40));
+      let gLeg = 0, gDist = 0, gDepth = 0;
+      const gNeck = 7.0, gHead = 10.6;
+      if (isRearDrop) {
+        gLeg = Math.min(40, Math.max(22, Math.min(p.hPocket / 2 - 24, p.wPocket / 2 - cleatLen / 2 - 6)));
+        gDist = gLeg * 0.52;
+        gDepth = Math.min(6.2, topRailW - 4.5);
+        frame = frame.subtract(mXTrap(px0 + 0.5, px0 - gDepth, gNeck + 2*tol, gHead + 2*tol, slotTopZ, frameZ + 1, py1 - gDist));
+        frame = frame.subtract(mYTrap(px0 + gDist, py1 - 0.5, py1 + gDepth, gNeck + 2*tol, gHead + 2*tol, slotTopZ, frameZ + 1));
+        frame = frame.subtract(mXTrap(px1 - 0.5, px1 + gDepth, gNeck + 2*tol, gHead + 2*tol, slotTopZ, frameZ + 1, py1 - gDist));
+        frame = frame.subtract(mYTrap(px1 - gDist, py1 - 0.5, py1 + gDepth, gNeck + 2*tol, gHead + 2*tol, slotTopZ, frameZ + 1));
+        frame = frame.subtract(mXTrap(px1 - 0.5, px1 + gDepth, gNeck + 2*tol, gHead + 2*tol, slotTopZ, frameZ + 1, py0 + gDist));
+        frame = frame.subtract(mYTrap(px1 - gDist, py0 + 0.5, py0 - gDepth, gNeck + 2*tol, gHead + 2*tol, slotTopZ, frameZ + 1));
+        frame = frame.subtract(mXTrap(px0 + 0.5, px0 - gDepth, gNeck + 2*tol, gHead + 2*tol, slotTopZ, frameZ + 1, py0 + gDist));
+        frame = frame.subtract(mYTrap(px0 + gDist, py0 + 0.5, py0 - gDepth, gNeck + 2*tol, gHead + 2*tol, slotTopZ, frameZ + 1));
+      }
+
+      // 4. Crossbar dovetail seats
+      const barSeatL = Math.min(12, (hw + px0) - 4);
+      const barSeatR = Math.min(12, (hw - px1) - 4);
+      const dtNeck = 22, dtHead = 32;
+      if (isRearDrop || isSlideRight) {
+        frame = frame.subtract(mXTrap(px0 + 0.5, px0 - barSeatL, dtNeck + 2*tol, dtHead + 2*tol, slotTopZ, frameZ + 1));
+      }
+      if (isRearDrop || !isSlideRight) {
+        frame = frame.subtract(mXTrap(px1 - 0.5, px1 + barSeatR, dtNeck + 2*tol, dtHead + 2*tol, slotTopZ, frameZ + 1));
+      }
+
+      // 5. Top cleat trench + 4 lugs & bottom splint trench + 4 lugs (when split)
+      const cleatZ = 6.0;
+      const cleatH = Math.min(6.5, topRailW - 4.8);
+      const cleatLugsX = [-cleatLen * 0.36, -cleatLen * 0.14, cleatLen * 0.14, cleatLen * 0.36];
+      const spLugsX = [-splintLen * 0.36, -splintLen * 0.14, splintLen * 0.14, splintLen * 0.36];
+      const lugDepth = 2.6, lugNeck = 8.0, lugHead = 11.4;
+      const spY0 = -hh + 2.5, spY1 = spY0 + 5.2;
+      if (topSplits) {
+        const cz0 = frameZ - cleatZ - 0.5;
+        frame = frame.subtract(mBox(-cleatLen / 2 - tol, cleatLen / 2 + tol, py1 - 0.5, py1 + cleatH + tol, cz0, frameZ + 1));
+        for (const lx of cleatLugsX) {
+          frame = frame.subtract(mYTrap(lx, py1 + cleatH - 0.4, py1 + cleatH + lugDepth + tol, lugNeck + 2*tol, lugHead + 2*tol, cz0, frameZ + 1));
+        }
+        frame = frame.subtract(mBox(-splintLen / 2 - tol, splintLen / 2 + tol, spY0 - tol, spY1 + tol, 4.0, frameZ + 1));
+        for (const lx of spLugsX) {
+          frame = frame.subtract(mYTrap(lx, spY1 - 0.4, spY1 + lugDepth + tol, lugNeck + 2*tol, lugHead + 2*tol, 4.0, frameZ + 1));
+        }
+      } else {
+        frame = frame.subtract(mCleat(cleatLen + 1, cleatZ + 0.5, cleatZ + 0.5, py1 - 0.5, frameZ - cleatZ - 0.5));
+      }
+
+      // 6. Slice into 4x 45-deg mitered rails (auto-splitting > bedMax)
+      const pad = 10;
+      const miters = {
+        rail_top:    [[-hw - pad, hh + pad], [hw + pad, hh + pad], [whw - pad, whh - pad], [-whw + pad, whh - pad]],
+        rail_bottom: [[-whw + pad, -whh + pad], [whw - pad, -whh + pad], [hw + pad, -hh - pad], [-hw - pad, -hh - pad]],
+        rail_left:   [[-hw - pad, -hh - pad], [-whw + pad, -whh + pad], [-whw + pad, whh - pad], [-hw - pad, hh + pad]],
+        rail_right:  [[whw - pad, -whh + pad], [hw + pad, -hh - pad], [hw + pad, hh + pad], [whw - pad, whh - pad]],
+      };
+      for (const [rname, pts] of Object.entries(miters)) {
+        const rail = frame.intersect(mPrism(pts, -1, frameZ + 1));
+        const isH = rname === 'rail_top' || rname === 'rail_bottom';
+        const rLen = isH ? p.wOuter : p.hOuter;
+        if (rLen <= bedMax) {
+          addM(`${rname}.stl`, rail);
+        } else {
+          const splits = isH
+            ? [['L', -hw - 1, 0, -hh - 1, hh + 1], ['R', 0, hw + 1, -hh - 1, hh + 1]]
+            : [['T', -hw - 1, hw + 1, 0, hh + 1], ['B', -hw - 1, hw + 1, -hh - 1, 0]];
+          for (const [suf, x0, x1, y0, y1] of splits) {
+            addM(`${rname}_${suf}.stl`, rail.intersect(mBox(x0, x1, y0, y1, -1, frameZ + 1)));
+          }
+          rail.delete();
+        }
+      }
+      frame.delete();
+
+      // 7. Corner key (print 4x) & Corner gusset (print 4x in rear_drop)
+      addM('corner_key.stl', mBowtie(0, 0, 0, (frameZ - 4) - 0.2, kLen - 2*tol, kNeck - 2*tol, kHead - 2*tol));
+      if (isRearDrop) {
+        let g = mPrism([[0, 0], [0, -gLeg], [gLeg, 0]], 0, barZ);
+        g = g.add(mXTrap(0.5, -(gDepth - tol), gNeck, gHead, 0, barZ, -gDist));
+        g = g.add(mYTrap(gDist, -0.5, gDepth - tol, gNeck, gHead, 0, barZ));
+        addM('corner_gusset.stl', g);
+      }
+
+      // 8. Wall cleat + 4-lug Frame cleat & Bottom splint
+      addM('wall_cleat.stl', mCleat(cleatLen, 12, cleatZ));
+      if (topSplits) {
+        let fc = mCleat(cleatLen, cleatH, cleatZ);
+        for (const lx of cleatLugsX) fc = fc.add(mYTrap(lx, 0.4, -lugDepth, lugNeck, lugHead, 0, cleatZ));
+        addM('frame_cleat.stl', fc);
+        const bsH = (frameZ - 4) - 0.2;
+        let bs = mBox(-splintLen / 2, splintLen / 2, spY0, spY1, 0, bsH);
+        for (const lx of spLugsX) bs = bs.add(mYTrap(lx, spY1 - 0.4, spY1 + lugDepth, lugNeck, lugHead, 0, bsH));
+        addM('bottom_splint.stl', bs);
+      }
+
+      // 9. Crossbar (1-piece <= 245 mm, else 40 mm 3-finger twin-dovetail splice!)
+      const totalBarLen = (px1 + barSeatR) - (px0 - barSeatL);
+      if (totalBarLen <= 245) {
+        let b = mBox(px0, px1, -barH / 2, barH / 2, 0, barZ);
+        b = b.add(mXTrap(px0 + 0.5, px0 - barSeatL + tol, dtNeck, dtHead, 0, barZ));
+        b = b.add(mXTrap(px1 - 0.5, px1 + barSeatR - tol, dtNeck, dtHead, 0, barZ));
+        addM('backing_bar.stl', b);
+      } else {
+        const sr = 20;
+        let bL = mBox(px0, 0, -barH / 2, barH / 2, 0, barZ);
+        bL = bL.add(mXTrap(px0 + 0.5, px0 - barSeatL + tol, dtNeck, dtHead, 0, barZ));
+        for (const sy of [-10.5, 10.5]) bL = bL.add(mXTrap(-0.5, sr, 6.2, 9.2, 0, barZ, sy));
+        bL = bL.subtract(mXTrap(0.5, -(sr + tol), 7.0 + 2*tol, 10.6 + 2*tol, -1, barZ + 1, 0));
+        addM('backing_bar_L.stl', bL);
+
+        let bR = mBox(0, px1, -barH / 2, barH / 2, 0, barZ);
+        bR = bR.add(mXTrap(px1 - 0.5, px1 + barSeatR - tol, dtNeck, dtHead, 0, barZ));
+        bR = bR.add(mXTrap(0.5, -sr, 7.0, 10.6, 0, barZ, 0));
+        for (const sy of [-10.5, 10.5]) bR = bR.subtract(mXTrap(-0.5, sr + tol, 6.2 + 2*tol, 9.2 + 2*tol, -1, barZ + 1, sy));
+        addM('backing_bar_R.stl', bR);
+      }
+
+      const blob = makeZip(files);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `exact_frame_${Math.round(p.paperW)}x${Math.round(p.paperH)}mm_${p.loadMode}.zip`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } finally {
+      btn.textContent = oldTxt;
+    }
+  }, 20);
+};
 
 let renderer, scene, camera, controls, group;
 
