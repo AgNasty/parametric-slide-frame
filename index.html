@@ -55,6 +55,23 @@
     font-size: 0.9rem;
   }
   input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .radio-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+  .radio-row { display: flex; gap: 8px; }
+  .radio-opt {
+    display: flex; align-items: center; gap: 7px; padding: 6px 9px; margin: 0;
+    border: 1px solid var(--border); border-radius: 6px; background: #0f172a;
+    color: var(--text); font-size: 0.82rem; cursor: pointer; flex: 1;
+  }
+  .radio-opt:has(input:checked) { border-color: var(--accent); background: rgba(56,189,248,0.08); }
+  .radio-opt input[type="radio"] { accent-color: var(--accent); margin: 0; }
+  .radio-group.disabled { opacity: 0.42; pointer-events: none; }
+  .measure-tip {
+    background: #0f172a; border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    border-radius: 6px; padding: 9px 11px; margin-bottom: 12px; font-size: 0.78rem; color: var(--muted);
+  }
+  .measure-tip strong { color: var(--text); }
+  .measure-tip ol { margin: 5px 0 0 16px; padding: 0; }
+  .measure-tip li { margin-bottom: 2px; }
   .btn-primary {
     width: 100%; margin-top: 16px; padding: 12px; border: none; border-radius: 8px;
     background: linear-gradient(135deg, #0284c7, #38bdf8); color: #0f172a;
@@ -119,6 +136,15 @@
 
 <main>
   <section class="card">
+    <div class="measure-tip">
+      <strong>How to Measure Your Artwork (in mm):</strong>
+      <ol>
+        <li>Lay the sheet <strong>right-side up</strong> facing you.</li>
+        <li>Measure the full paper <strong>Width &times; Height</strong>.</li>
+        <li>Measure white space from each paper edge to the painted art (<strong>Left, Right, Top, Bottom</strong>). <em>No need to mirror — the generator auto-handles face-down printing!</em></li>
+      </ol>
+    </div>
+
     <div class="section-title">Paper Dimensions (mm)</div>
     <div class="grid2">
       <div><label>Paper Width</label><input id="paperW" type="number" step="0.5" value="152.4" /></div>
@@ -137,21 +163,26 @@
     <div class="grid2">
       <div><label>Visible White Border</label><input id="visBorder" type="number" step="0.5" value="0" /></div>
       <div><label>Frame Thickness (Z)</label><input id="frameZ" type="number" step="0.5" value="12" /></div>
-      <div>
-        <label>Loading Mode (Edge Style)</label>
-        <select id="loadMode">
-          <option value="rear_drop" selected>Solid Rear-Drop (No Gap — Strongest)</option>
-          <option value="slide">Side Slide-In Slot (+ Edge Cap)</option>
-        </select>
+    </div>
+
+    <div style="margin-top:8px;">
+      <label>Loading Mode (Edge Style)</label>
+      <div class="radio-group">
+        <label class="radio-opt"><input type="radio" name="loadMode" value="rear_drop" checked /> Solid Rear-Drop (No Gap — Strongest)</label>
+        <label class="radio-opt"><input type="radio" name="loadMode" value="slide" /> Side Slide-In Slot (+ Edge Cap)</label>
       </div>
+    </div>
+
+    <div id="slideEdgeGroup" class="radio-group disabled" style="margin-top:6px;">
+      <label>Slide-In Edge <span id="slideEdgeHint">(enable Side Slide-In above)</span></label>
+      <div class="radio-row">
+        <label class="radio-opt"><input type="radio" name="slideEdge" value="right" checked disabled /> Right Edge</label>
+        <label class="radio-opt"><input type="radio" name="slideEdge" value="left" disabled /> Left Edge</label>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:8px;">
       <div><label>Dovetail Tolerance (mm/side)</label><input id="tolerance" type="number" step="0.01" value="0.04" /></div>
-      <div>
-        <label>Slide-In Edge (if Slide mode)</label>
-        <select id="slideEdge">
-          <option value="right">Right Edge</option>
-          <option value="left">Left Edge</option>
-        </select>
-      </div>
       <div>
         <label>French Cleat Placement</label>
         <select id="cleatEdge">
@@ -269,9 +300,14 @@ function getParams() {
   const visBorder = Math.max(0, +document.getElementById('visBorder').value || 0);
   const frameZ = Math.max(8, +document.getElementById('frameZ').value || 12);
   const slotZ = Math.max(0.6, +document.getElementById('slotZ').value || 1.0);
-  const loadMode = document.getElementById('loadMode').value;
+  const loadMode = (document.querySelector('input[name="loadMode"]:checked') || {}).value || 'rear_drop';
   const tolerance = Math.max(0.0, +document.getElementById('tolerance').value || 0.04);
-  const slideEdge = document.getElementById('slideEdge').value;
+  const slideEdge = (document.querySelector('input[name="slideEdge"]:checked') || {}).value || 'right';
+  const isSlide = loadMode === 'slide';
+  const slideEdgeGroup = document.getElementById('slideEdgeGroup');
+  slideEdgeGroup.classList.toggle('disabled', !isSlide);
+  slideEdgeGroup.querySelectorAll('input[type="radio"]').forEach(r => r.disabled = !isSlide);
+  document.getElementById('slideEdgeHint').textContent = isSlide ? '' : '(enable Side Slide-In above)';
   const cleatEdge = document.getElementById('cleatEdge').value;
   const bedSize = +document.getElementById('bedSize').value || 256;
 
@@ -589,10 +625,14 @@ function downloadZip() {
   URL.revokeObjectURL(a.href);
 }
 
-document.querySelectorAll('input, select').forEach(el => el.addEventListener('input', () => {
-  update();
-  if (currentView === '3d' && window.render3DAssembly) window.render3DAssembly(getParams());
-}));
+document.querySelectorAll('input, select').forEach(el => {
+  const onChange = () => {
+    update();
+    if (currentView === '3d' && window.render3DAssembly) window.render3DAssembly(getParams());
+  };
+  el.addEventListener('input', onChange);
+  el.addEventListener('change', onChange);
+});
 update();
 </script>
 <script type="module">
