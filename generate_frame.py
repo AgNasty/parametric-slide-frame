@@ -179,7 +179,9 @@ def generate(args):
 
     w_pocket = args.paper_w + 2.0
     h_pocket = args.paper_h + 2.0
-    pocket_ox = (args.margin_r - args.margin_l) / 2.0
+    # NOTE: Frame prints face-down (Z=0 is front face, Z=+frame_z is against the wall).
+    # Looking at the front face (Z=0) with +Y up, Viewer's Left is +X and Viewer's Right is -X!
+    pocket_ox = (args.margin_l - args.margin_r) / 2.0
     pocket_oy = (args.margin_t - args.margin_b) / 2.0
 
     px0, px1 = pocket_ox - w_pocket / 2.0, pocket_ox + w_pocket / 2.0

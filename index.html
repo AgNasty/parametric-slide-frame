@@ -236,7 +236,7 @@ function copyBlenderCmd() {
   const bedMax = p.bedSize === 256 ? 250 : p.bedSize;
   const bp = (document.getElementById('blenderPath').value || '').trim();
   const exe = bp ? `& "${bp}"` : 'blender';
-  const cmd = `${exe} --background --python generate_frame.py -- --paper-w ${p.paperW} --paper-h ${p.paperH} --margin-l ${p.mL} --margin-r ${p.mR} --margin-t ${p.mT} --margin-b ${p.mB} --visible-border ${p.visBorder} --frame-z ${p.frameZ} --slot-z ${p.slotZ} --bed-max ${bedMax} --save-blend --out-dir ./frame_${Math.round(p.paperW)}x${Math.round(p.paperH)}`;
+  const cmd = `${exe} --background --python generate_frame.py -- --paper-w ${p.paperW} --paper-h ${p.paperH} --margin-l ${p.mL} --margin-r ${p.mR} --margin-t ${p.mT} --margin-b ${p.mB} --visible-border ${p.visBorder} --frame-z ${p.frameZ} --slot-z ${p.slotZ} --load-mode rear_drop --tolerance 0.04 --bed-max ${bedMax} --save-blend --out-dir ./frame_${Math.round(p.paperW)}x${Math.round(p.paperH)}`;
   navigator.clipboard.writeText(cmd).then(() => {
     const btn = document.getElementById('copyCmdBtn');
     const old = btn.textContent;
@@ -271,7 +271,8 @@ function getParams() {
 
   const wPocket = paperW + 2.0;
   const hPocket = paperH + 2.0;
-  const pocketOx = (mR - mL) / 2.0;
+  // Z=0 is printed face-down (front face); when hung on wall (+Y up), Viewer's Left is +X!
+  const pocketOx = (mL - mR) / 2.0;
   const pocketOy = (mT - mB) / 2.0;
 
   const px0 = pocketOx - wPocket / 2.0;
