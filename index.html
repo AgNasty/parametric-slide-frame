@@ -789,7 +789,7 @@ window.downloadExactZip = function() {
         frame = frame.subtract(mYTrap(px0 + gDist, py0 + 0.5, py0 - gDepth, gNeck + 2*tol, gHead + 2*tol, slotTopZ, frameZ + 1));
       }
 
-      // 4. Crossbar dovetail seats
+      // 4. Crossbar dovetail seats (+ slide-mode edge cap seat & horizontal dovetail tabs)
       const barSeatL = Math.min(12, (hw + px0) - 4);
       const barSeatR = Math.min(12, (hw - px1) - 4);
       const dtNeck = 22, dtHead = 32;
@@ -798,6 +798,23 @@ window.downloadExactZip = function() {
       }
       if (isRearDrop || !isSlideRight) {
         frame = frame.subtract(mXTrap(px1 - 0.5, px1 + barSeatR, dtNeck + 2*tol, dtHead + 2*tol, slotTopZ, frameZ + 1));
+      }
+      const capW = 12, capTabLen = 11;
+      const tabNeck = Math.min(5.5, topRailW - 5.0);
+      const tabHead = Math.min(8.0, topRailW - 2.6);
+      const topTabY = 0.5 * (py1 + hh);
+      const botTabY = 0.5 * (py0 - hh);
+      const capSign = isSlideRight ? 1 : -1;
+      const capXIn = capSign * (hw - capW + 0.5);
+      const capXOut = capSign * (hw - capW - capTabLen);
+      if (!isRearDrop) {
+        if (isSlideRight) {
+          frame = frame.subtract(mBox(hw - capW, hw + 1, -hh - 1, hh + 1, slotTopZ, frameZ + 1));
+        } else {
+          frame = frame.subtract(mBox(-hw - 1, -hw + capW, -hh - 1, hh + 1, slotTopZ, frameZ + 1));
+        }
+        frame = frame.subtract(mXTrap(capXIn, capXOut, tabNeck + 2*tol, tabHead + 2*tol, slotTopZ, frameZ + 1, topTabY));
+        frame = frame.subtract(mXTrap(capXIn, capXOut, tabNeck + 2*tol, tabHead + 2*tol, slotTopZ, frameZ + 1, botTabY));
       }
 
       // 5. Top cleat trench + 4 lugs & bottom splint trench + 4 lugs (when split)
@@ -847,13 +864,24 @@ window.downloadExactZip = function() {
       }
       frame.delete();
 
-      // 7. Corner key (print 4x) & Corner gusset (print 4x in rear_drop)
-      addM('corner_key.stl', mBowtie(0, 0, 0, (frameZ - 4) - 0.2, kLen - 2*tol, kNeck - 2*tol, kHead - 2*tol));
+      // 7. Corner key (quantity matches corners count) & Corner gusset (4x in rear_drop)
+      addM(`corner_key_print_${corners.length}x.stl`, mBowtie(0, 0, 0, (frameZ - 4) - 0.2, kLen - 2*tol, kNeck - 2*tol, kHead - 2*tol));
       if (isRearDrop) {
         let g = mPrism([[0, 0], [0, -gLeg], [gLeg, 0]], 0, barZ);
         g = g.add(mXTrap(0.5, -(gDepth - tol), gNeck, gHead, 0, barZ, -gDist));
         g = g.add(mYTrap(gDist, -0.5, gDepth - tol, gNeck, gHead, 0, barZ));
-        addM('corner_gusset.stl', g);
+        addM('corner_gusset_print_4x.stl', g);
+      } else {
+        // Slide-mode edge cap with horizontal dovetail tabs + center crossbar socket
+        const capX0 = isSlideRight ? hw - capW : -hw;
+        const capX1 = isSlideRight ? hw : -hw + capW;
+        let cap = mBox(capX0, capX1, -hh, hh, 0, barZ);
+        cap = cap.add(mXTrap(capXIn, capXOut + capSign * tol, tabNeck, tabHead, 0, barZ, topTabY));
+        cap = cap.add(mXTrap(capXIn, capXOut + capSign * tol, tabNeck, tabHead, 0, barZ, botTabY));
+        const midIn = capSign * (hw - capW - 0.5);
+        const midOut = capSign * (hw - capW + 6.5 + tol);
+        cap = cap.subtract(mXTrap(midIn, midOut, 10.0 + 2*tol, 16.0 + 2*tol, 2.0, barZ + 1, 0));
+        addM(`${p.slideEdge}_edge_cap.stl`, cap);
       }
 
       // 8. Wall cleat + 4-lug Frame cleat & Bottom splint
@@ -869,26 +897,45 @@ window.downloadExactZip = function() {
       }
 
       // 9. Crossbar (1-piece <= 245 mm, else 40 mm 3-finger twin-dovetail splice!)
-      const totalBarLen = (px1 + barSeatR) - (px0 - barSeatL);
+      const bx0 = (!isRearDrop && !isSlideRight) ? (-hw + capW) : px0;
+      const bx1 = (!isRearDrop && isSlideRight) ? (hw - capW) : px1;
+      const rEdgeDT = (isRearDrop || !isSlideRight)
+        ? () => mXTrap(px1 - 0.5, px1 + barSeatR - tol, dtNeck, dtHead, 0, barZ)
+        : () => mXTrap(bx1 - 0.5, bx1 + 6.5, 10.0, 16.0, 2.0, barZ);
+      const lEdgeDT = (isRearDrop || isSlideRight)
+        ? () => mXTrap(px0 + 0.5, px0 - barSeatL + tol, dtNeck, dtHead, 0, barZ)
+        : () => mXTrap(bx0 + 0.5, bx0 - 6.5, 10.0, 16.0, 2.0, barZ);
+      const totalBarLen = (bx1 + barSeatR) - (bx0 - barSeatL);
       if (totalBarLen <= 245) {
-        let b = mBox(px0, px1, -barH / 2, barH / 2, 0, barZ);
-        b = b.add(mXTrap(px0 + 0.5, px0 - barSeatL + tol, dtNeck, dtHead, 0, barZ));
-        b = b.add(mXTrap(px1 - 0.5, px1 + barSeatR - tol, dtNeck, dtHead, 0, barZ));
+        let b = mBox(bx0, bx1, -barH / 2, barH / 2, 0, barZ);
+        b = b.add(lEdgeDT());
+        b = b.add(rEdgeDT());
         addM('backing_bar.stl', b);
       } else {
         const sr = 20;
-        let bL = mBox(px0, 0, -barH / 2, barH / 2, 0, barZ);
-        bL = bL.add(mXTrap(px0 + 0.5, px0 - barSeatL + tol, dtNeck, dtHead, 0, barZ));
+        let bL = mBox(bx0, 0, -barH / 2, barH / 2, 0, barZ);
+        bL = bL.add(lEdgeDT());
         for (const sy of [-10.5, 10.5]) bL = bL.add(mXTrap(-0.5, sr, 6.2, 9.2, 0, barZ, sy));
         bL = bL.subtract(mXTrap(0.5, -(sr + tol), 7.0 + 2*tol, 10.6 + 2*tol, -1, barZ + 1, 0));
         addM('backing_bar_L.stl', bL);
 
-        let bR = mBox(0, px1, -barH / 2, barH / 2, 0, barZ);
-        bR = bR.add(mXTrap(px1 - 0.5, px1 + barSeatR - tol, dtNeck, dtHead, 0, barZ));
+        let bR = mBox(0, bx1, -barH / 2, barH / 2, 0, barZ);
+        bR = bR.add(rEdgeDT());
         bR = bR.add(mXTrap(0.5, -sr, 7.0, 10.6, 0, barZ, 0));
         for (const sy of [-10.5, 10.5]) bR = bR.subtract(mXTrap(-0.5, sr + tol, 6.2 + 2*tol, 9.2 + 2*tol, -1, barZ + 1, sy));
         addM('backing_bar_R.stl', bR);
       }
+
+      const checklist = [
+        `Parametric Gallery Frame (${p.paperW} x ${p.paperH} mm paper -> ${p.wOuter.toFixed(1)} x ${p.hOuter.toFixed(1)} mm outer)`,
+        `Mode: ${p.loadMode} | Tolerance: ${tol} mm/side | Bed max rail: ${bedMax} mm`,
+        ``,
+        `Files in this ZIP:`,
+        ...files.map(f => `  - ${f.name}`),
+        ``,
+        `Print settings: face-down (Z=0), 0 supports, 3 walls, 10% Lateral Honeycomb (90 deg) or Rectilinear.`,
+      ].join('\n');
+      files.push({ name: 'PRINT_CHECKLIST.txt', data: new TextEncoder().encode(checklist) });
 
       const blob = makeZip(files);
       const a = document.createElement('a');
@@ -896,6 +943,9 @@ window.downloadExactZip = function() {
       a.download = `exact_frame_${Math.round(p.paperW)}x${Math.round(p.paperH)}mm_${p.loadMode}.zip`;
       a.click();
       URL.revokeObjectURL(a.href);
+    } catch (err) {
+      console.error(err);
+      alert('3D boolean export error: ' + err.message);
     } finally {
       btn.textContent = oldTxt;
     }
