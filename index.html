@@ -130,7 +130,6 @@
     <button onclick="applyPreset('4x6')">4&times;6" Photo</button>
     <button onclick="applyPreset('8x10')">8&times;10" Photo</button>
     <button onclick="applyPreset('a4')">A4 Paper</button>
-    <button onclick="applyPreset('triptych')">Kid's Triptych (375&times;280)</button>
   </div>
 </header>
 
@@ -249,10 +248,9 @@
 let currentView = 'front';
 
 const PRESETS = {
-  '4x6':      { paperW: 152.4, paperH: 101.6, mL: 4,  mR: 4,  mT: 4,  mB: 4,  visBorder: 0 },
-  '8x10':     { paperW: 254.0, paperH: 203.2, mL: 8,  mR: 8,  mT: 8,  mB: 8,  visBorder: 3 },
-  'a4':       { paperW: 297.0, paperH: 210.0, mL: 10, mR: 10, mT: 10, mB: 10, visBorder: 4 },
-  'triptych': { paperW: 375.0, paperH: 280.0, mL: 16, mR: 8,  mT: 23, mB: 22, visBorder: 3.5 },
+  '4x6':  { paperW: 152.4, paperH: 101.6, mL: 4,  mR: 4,  mT: 4,  mB: 4,  visBorder: 0 },
+  '8x10': { paperW: 254.0, paperH: 203.2, mL: 8,  mR: 8,  mT: 8,  mB: 8,  visBorder: 3 },
+  'a4':   { paperW: 297.0, paperH: 210.0, mL: 10, mR: 10, mT: 10, mB: 10, visBorder: 4 },
 };
 
 function applyPreset(key) {
